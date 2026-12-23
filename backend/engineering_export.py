@@ -27,11 +27,13 @@ METRICS={
     "blankLength":("ความยาวแผ่นคลี่ (mm)","Developed length (mm)"),
     "minimumSheets":("จำนวนแผ่นขั้นต่ำตามพื้นที่","Minimum sheets by area"),
     "estimatedCost":("ค่าวัสดุประมาณ (บาท)","Estimated material cost (THB)"),
+    "pcd":("เส้นผ่านศูนย์กลางวงรู PCD (mm)","Pitch circle diameter (mm)"),
+    "holeSpacing":("ระยะศูนย์รูถึงศูนย์รู (mm)","Adjacent hole centres (mm)"),
 }
 
 
 def metrics(result):
-    return ((key,names) for key,names in METRICS.items() if key in result)
+    return ((key,names) for key,names in METRICS.items() if key in result and (key!="pcd" or result[key]>0))
 
 
 def developed_blank(result):

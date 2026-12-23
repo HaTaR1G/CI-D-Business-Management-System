@@ -168,7 +168,17 @@ def hole_centres(data,scale,bounds):
     count=integer(data.get("holeCount"),"hole count",1,96)
     start=number(data.get("start",0),"starting angle",-360,360)
     if mode=="pcd":
-        pcd=number(data.get("pcd"),"PCD",.001)*scale
+        method=data.get("pcdMethod","diameter")
+        if method=="spacing":
+            if count<2:
+                raise ValueError("Hole spacing requires at least two holes")
+            spacing=number(data.get("holeSpacing"),"hole spacing",.001)
+            diameter=spacing/math.sin(math.pi/count)
+        elif method=="diameter":
+            diameter=data.get("pcd")
+        else:
+            raise ValueError("Invalid pitch circle input method")
+        pcd=number(diameter,"PCD",.001)*scale
         return [(pcd/2*math.cos(math.radians(start)+i*math.tau/count),
                  pcd/2*math.sin(math.radians(start)+i*math.tau/count),start+i*360/count)
                 for i in range(count)],pcd
@@ -256,6 +266,8 @@ def flange(data):
                 raise ValueError(f"Holes {collision[0]+1} and {collision[1]+1} overlap")
         hole_area=len(centres)*(math.pi*radius**2+travel*d)
     result=material_result(gross/1e6,opening/1e6,hole_area/1e6,thickness,material(data),quantity,allowance,data)
+    if pcd and len(holes)>1:
+        result["holeSpacing"]=pcd*math.sin(math.pi/len(holes))
     return {**result,"bounds":shape.bounds,"outline":outer_path,"opening":inner[1] if inner else None,
             "holes":holes,"pcd":pcd}
 

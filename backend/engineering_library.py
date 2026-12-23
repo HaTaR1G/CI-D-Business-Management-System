@@ -71,7 +71,12 @@ def prepare(user,doc):
         params=design.get("parameters")
         if mode not in ("area","flange"):
             raise ValueError("Invalid design type")
-        (engineering.flange if mode=="flange" else engineering.area)(params)
+        if mode=="flange":
+            result=engineering.flange(params)
+            if params.get("holeMode")=="pcd" and params.get("pcdMethod")=="spacing":
+                params={**params,"pcd":result["pcd"]/engineering.UNITS[params["unit"]]}
+        else:
+            engineering.area(params)
         design={"mode":mode,"parameters":params,"reference":text(design.get("reference",""),240)}
     payload=json.dumps(design,ensure_ascii=False,allow_nan=False)
     if len(payload.encode("utf-8"))>48000:

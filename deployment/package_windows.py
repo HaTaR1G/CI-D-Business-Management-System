@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from time import sleep
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +48,17 @@ def archive_previous(output, files):
     print("Verified archive of previous Windows artifacts:",previous,flush=True)
 
 
+def replace_artifact(source,target):
+    for delay in (.1,.2,.4,.8,0):
+        try:
+            os.replace(source,target)
+            return
+        except OSError as error:
+            if not delay or getattr(error,"winerror",None) not in (5,32,33):
+                raise
+            sleep(delay)
+
+
 def publish(output,stage):
     check_app_closed()
     release=output/"Release"
@@ -65,12 +77,12 @@ def publish(output,stage):
     if targets[0].is_file():
         shutil.copy2(targets[0],prior)
     check_app_closed()
-    os.replace(stage/EXE,targets[0])
+    replace_artifact(stage/EXE,targets[0])
     try:
-        os.replace(stage/BUNDLE,targets[1])
+        replace_artifact(stage/BUNDLE,targets[1])
     except OSError:
         if prior.is_file():
-            os.replace(prior,targets[0])
+            replace_artifact(prior,targets[0])
         else:
             targets[0].unlink()
         raise

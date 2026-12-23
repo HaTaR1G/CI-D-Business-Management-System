@@ -45,6 +45,27 @@ class ReleaseTests(TestCase):
         self.assertEqual((self.root/release.EXE).read_bytes(),b"old exe")
         self.assertEqual((self.output/release.BUNDLE).read_bytes(),b"old zip")
 
+    def test_rollback_retries_a_transient_windows_sharing_violation(self):
+        replace=os.replace
+        attempts=0
+        def fail_once(source,target):
+            nonlocal attempts
+            if Path(target).name==release.BUNDLE:
+                raise OSError("simulated bundle failure")
+            if Path(source).name=="previous.exe":
+                attempts+=1
+                if attempts==1:
+                    error=PermissionError("simulated transient Windows lock")
+                    error.winerror=32
+                    raise error
+            return replace(source,target)
+        with mock.patch.object(release.os,"replace",side_effect=fail_once),mock.patch.object(release,"sleep"):
+            with self.assertRaisesRegex(OSError,"simulated bundle failure"):
+                release.publish(self.root,self.stage)
+        self.assertEqual(attempts,2)
+        self.assertEqual((self.root/release.EXE).read_bytes(),b"old exe")
+        self.assertEqual((self.output/release.BUNDLE).read_bytes(),b"old zip")
+
 
 if __name__=="__main__":
     main()

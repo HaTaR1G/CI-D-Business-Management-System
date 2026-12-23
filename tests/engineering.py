@@ -1,5 +1,6 @@
 """Geometry, engineering records and release regression fixtures."""
 from io import BytesIO, StringIO
+import json
 import math
 import re
 from time import perf_counter
@@ -10,7 +11,7 @@ import ezdxf
 import openpyxl
 from pypdf import PdfReader
 
-from backend import engineering, engineering_export
+from backend import engineering, engineering_export, engineering_library
 
 
 FLANGE=dict(shape="ring",unit="mm",outerDiameter=300,innerDiameter=200,thickness=5,
@@ -19,6 +20,38 @@ FLANGE=dict(shape="ring",unit="mm",outerDiameter=300,innerDiameter=200,thickness
 
 
 class GeometryTests(TestCase):
+    def test_ring_spacing_resolves_pcd_and_checks_clearance_in_every_unit(self):
+        distance=650*math.sin(math.pi/14)
+        for unit,scale in engineering.UNITS.items():
+            params={**FLANGE,"unit":unit,"outerDiameter":700/scale,"innerDiameter":600/scale,
+                    "thickness":5/scale,"holeDiameter":10/scale,"edge":2/scale,"holeCount":14,
+                    "pcdMethod":"spacing","holeSpacing":distance/scale,"pcd":1}
+            result=engineering.flange(params)
+            self.assertAlmostEqual(result["pcd"],650)
+            self.assertAlmostEqual(result["holeSpacing"],distance)
+            holes=result["holes"]
+            self.assertEqual(len(holes),14)
+            for a,b in zip(holes,holes[1:]+holes[:1]):
+                self.assertAlmostEqual(math.hypot(a["x"]-b["x"],a["y"]-b["y"]),distance)
+            for values,message in [(dict(holeCount=1),"at least two"),(dict(holeSpacing=0),"hole spacing"),
+                                   (dict(holeSpacing=601*math.sin(math.pi/14)/scale),"opening clearance"),
+                                   (dict(holeSpacing=699*math.sin(math.pi/14)/scale),"outside edge clearance"),
+                                   (dict(holeCount=96,holeSpacing=650*math.sin(math.pi/96)/scale,
+                                         holeDiameter=22/scale),"overlap")]:
+                with self.subTest(values=values,unit=unit),self.assertRaisesRegex(ValueError,message):
+                    engineering.flange({**params,**values})
+
+    def test_saved_spacing_design_has_a_canonical_pcd_for_older_readers(self):
+        spacing=650*math.sin(math.pi/14)
+        parameters={**FLANGE,"outerDiameter":700,"innerDiameter":600,"holeCount":14,
+                    "pcdMethod":"spacing","holeSpacing":spacing,"pcd":260}
+        prepared=engineering_library.prepare({"id":"qa-user","role":"standard"},
+            {"kind":"project","name":"QA spacing","design":{"mode":"flange","parameters":parameters}})
+        saved=json.loads(prepared[6])["parameters"]
+        self.assertAlmostEqual(saved["pcd"],650)
+        self.assertEqual(saved["holeSpacing"],spacing)
+        self.assertEqual(parameters["pcd"],260)
+
     def test_pitch_offset_only_controls_rows(self):
         plate={**FLANGE,"shape":"rectangular","width":300,"length":200,"flangeWidth":60,
                "holeMode":"pitch","holeOffset":30,"pitch":90}
@@ -178,6 +211,7 @@ def exercise(user,admin,other,get,post,document):
     assert expected.ok,expected.text()
     assert math.isclose(expected.json()["net"],engineering.flange(FLANGE)["net"])
     verify_drill_exports(user,post,payload)
+    verify_spacing_project(user,get,post,payload)
     formats=("dxf","pdf","xlsx")
     if get(user,"engineering/capabilities").json()["dwg"]:
         formats+=("dwg",)
@@ -279,7 +313,7 @@ def exercise(user,admin,other,get,post,document):
         user.wait_for_function("()=>!!document.fullscreenElement")
         full.click()
         user.wait_for_function("()=>!document.fullscreenElement")
-    pattern=user.locator(".engineering-fields select")
+    pattern=user.locator(".engineering-fields [name=holeMode]")
     pattern.select_option("pcd")
     check_ring(user)
     user.locator(".engineering-grid canvas[data-validated]").wait_for()
@@ -410,6 +444,7 @@ def check_ring(page):
     page.locator(".pcd-guide").evaluate("node=>node.scrollIntoView({block:'center'})")
     capture(page,"ring-500")
     check_drilling(page)
+    check_spacing_controls(page)
     for width in (390,911,1152,1366):
         page.set_viewport_size({"width":width,"height":860})
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),width
@@ -419,6 +454,78 @@ def check_ring(page):
     field("outerDiameter").fill("326")
     valid.wait_for()
     print("PASS 500/400 PCD 450, manual override, invalid drawing lock, undo, redo and responsive controls",flush=True)
+
+
+def verify_spacing_project(user,get,post,payload):
+    distance=650*math.sin(math.pi/14)
+    params={**FLANGE,"outerDiameter":700,"innerDiameter":600,"holeCount":14,
+            "pcdMethod":"spacing","holeSpacing":distance}
+    job={**payload,"parameters":params}
+    project={"kind":"project","name":"QA flange spacing", "design":{"mode":"flange","parameters":params}}
+    assert post(user,"engineering/library",project).ok
+    saved=get(user,"engineering/library?filter=project&q=QA+flange+spacing").json()["items"][0]
+    assert saved["design"]["parameters"]["pcdMethod"]=="spacing"
+    assert saved["design"]["parameters"]["holeSpacing"]==distance
+    report=post(user,"engineering/export",{**job,"format":"xlsx"})
+    assert report.ok
+    book=openpyxl.load_workbook(BytesIO(report.body()),data_only=True)
+    material={row[0]:row[1] for row in book["Material"].values if row[0] and row[1] is not None}
+    assert math.isclose(material["Pitch circle diameter (mm)"],650)
+    assert math.isclose(material["Adjacent hole centres (mm)"],distance)
+    assert book["Drill holes"].max_row==15
+    drawing=post(user,"engineering/export",{**job,"format":"dxf"})
+    assert drawing.ok
+    model=ezdxf.read(StringIO(drawing.body().decode())).modelspace()
+    centres=[c.dxf.center for c in model.query('CIRCLE[layer=="DRILL_HOLES"]')]
+    assert len(centres)==14 and math.isclose(centres[0].distance(centres[1]),distance)
+    preview=post(user,"engineering/export",{**job,"format":"pdf"})
+    assert preview.ok and "Adjacent hole centres" in " ".join(p.extract_text() for p in PdfReader(BytesIO(preview.body())).pages)
+    print("PASS saved 700/600 flange spacing and matching DXF, PDF and Excel outputs",flush=True)
+
+
+def check_spacing_controls(page):
+    from playwright.sync_api import expect
+    fields=page.locator(".engineering-fields")
+    def field(key):
+        return fields.locator(f"[name={key}]")
+    valid=page.locator(".engineering-grid canvas[data-validated]")
+    units=page.locator(".engineering-inputs label").filter(
+        has_text=re.compile("Dimensions and thickness unit|หน่วยขนาดและความหนา")).locator("select")
+    method,diameter,spacing=map(field,("pcdMethod","pcd","holeSpacing"))
+    originals={key:field(key).input_value() for key in ("outerDiameter","innerDiameter","holeCount")}
+    units.select_option("cm")
+    field("outerDiameter").fill("70")
+    field("innerDiameter").fill("60")
+    field("holeCount").fill("14")
+    page.locator(".pcd-guide button").click()
+    valid.wait_for()
+    assert diameter.input_value()=="65"
+    assert math.isclose(float(spacing.input_value()),65*math.sin(math.pi/14))
+    assert spacing.evaluate("node=>node.readOnly")
+    method.select_option("spacing")
+    assert diameter.evaluate("node=>node.readOnly")
+    spacing.fill("15")
+    valid.wait_for()
+    assert math.isclose(float(diameter.input_value()),15/math.sin(math.pi/14))
+    spacing.fill("18")
+    expect(page.locator(".engineering-fields .engineering-status")).to_contain_text(re.compile("ขอบนอก|outside edge"))
+    assert page.locator(".engineering-file-actions button").first.is_disabled()
+    page.locator(".engineering-arrangement [data-symbol=undo]").click()
+    valid.wait_for()
+    assert spacing.input_value()=="15"
+    page.locator("[data-engineering-tab=area]").click()
+    page.locator("[data-engineering-tab=flange]").click()
+    valid.wait_for()
+    assert method.input_value()=="spacing" and spacing.input_value()=="15"
+    units.select_option("mm")
+    valid.wait_for()
+    assert spacing.input_value()=="150"
+    page.locator(".pcd-guide button").click()
+    assert method.input_value()=="diameter" and diameter.input_value()=="650"
+    for key,value in originals.items():
+        field(key).fill(value)
+    valid.wait_for()
+    print("PASS switching flange inputs, unit conversion, undo, draft reload and invalid spacing lock",flush=True)
 
 
 def check_drilling(page):

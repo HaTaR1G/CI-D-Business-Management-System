@@ -244,6 +244,7 @@ body[data-button-mode=icon] .engineering-file-actions button[data-symbol]{font-s
 body[data-button-mode=icon] .engineering-file-actions button[data-symbol]::before{margin-inline-end:4px;width:15px;height:15px}
 .engineering-inputs,.engineering-fields{display:grid;gap:.55rem}
 .engineering-fields textarea{min-height:4.5rem}
+.engineering-fields :is([name=pcd],[name=holeSpacing])[readonly]{background:var(--subtle);color:var(--muted)}
 .engineering-inputs :is(input,select,textarea){width:100%;min-width:0}
 .engineering-note,.engineering-drawing p{font-size:.82rem;color:var(--muted)}
 .engineering-drawing canvas{
@@ -370,7 +371,7 @@ body[data-button-mode=icon] .engineering-drawing .engineering-drawing-tools{grid
 .engineering-panel h3::before{content:"";height:1.15rem;width:4px;background:var(--accent);border-radius:6px}
 .engineering-inputs,.engineering-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
 .engineering-inputs>*{grid-column:1/-1}
-.engineering-fields>:not(label),.engineering-fields label:has(textarea,[name=holeMode],[name=pcd],[name=slotLength],[name=flangeWidth],[name=innerRadius]){grid-column:1/-1}
+.engineering-fields>:not(label),.engineering-fields label:has(textarea,[name=holeMode],[name=pcdMethod],[name=pcd],[name=holeSpacing],[name=slotLength],[name=flangeWidth],[name=innerRadius]){grid-column:1/-1}
 .engineering-inputs>label:has(input[type=number]),.engineering-inputs>label:has(select):not(:has([name=engineeringShape])){grid-column:auto}
 .engineering-inputs>label:has([name=engineeringShape]){grid-column:auto}
 .engineering-inputs h4{font-size:.9rem;color:var(--accent);margin:4px 0 0;padding-top:10px;border-top:1px solid var(--edge)}

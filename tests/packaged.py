@@ -78,12 +78,17 @@ def exercise(exe,root,local):
             assert templates[0]["design"]["parameters"]["holeCount"]==8
             history=page.request.get(url+"/api/engineering/revisions/"+templates[0]["id"]).json()["items"]
             assert history[0]["revision"]==1 and history[0]["design"]==templates[0]["design"]
-            from tests.engineering import FLANGE, check_engineering_layout
+            from tests.engineering import FLANGE, check_engineering_layout, check_spacing_controls
             cad=page.request.post(url+"/api/engineering/export",data={
                 "mode":"flange","parameters":FLANGE,"name":"QA package","reference":"","language":"en","format":"dxf",
             })
             assert cad.ok and b"AC1027" in cad.body(),(cad.status,cad.text()[:250])
             review_pages(page,"packaged")
+            page.locator("[data-view=area]").click()
+            page.locator("[data-engineering-tab=flange]").click()
+            page.locator("[name=holeMode]").select_option("pcd")
+            page.locator(".engineering-grid canvas[data-validated]").wait_for()
+            check_spacing_controls(page)
             check_engineering_layout(page,"packaged")
             page.locator("[data-view=employees]").click()
             from tests.browser import verify_employee_totals

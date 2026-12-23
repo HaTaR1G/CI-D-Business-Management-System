@@ -74,6 +74,9 @@ function drawingError(message){
   'Inner diameter must be smaller than outer diameter':'วงในต้องเล็กกว่าวงนอก',
   'Ring flange requires an opening':'ระบุขนาดช่องเปิดของแปลนวงแหวน',
   'Invalid PCD':'ระบุเส้นผ่านศูนย์กลางวงรู PCD มากกว่า 0',
+  'Invalid hole spacing':'ระบุระยะศูนย์รูถึงศูนย์รูที่ถูกต้อง',
+  'Hole spacing requires at least two holes':'การกำหนดระยะศูนย์รูถึงศูนย์รูต้องมีอย่างน้อย 2 รู',
+  'Invalid pitch circle input method':'เลือกวิธีกำหนดวงรูใหม่',
   'Invalid hole count':'ระบุจำนวนรูเป็นจำนวนเต็ม 1 ถึง 96',
   'Invalid hole diameter':'ระบุเส้นผ่านศูนย์กลางรูมากกว่า 0',
   'Invalid edge distance':'ระยะเนื้อวัสดุขั้นต่ำต้องไม่ติดลบ',
@@ -211,7 +214,9 @@ function engineeringDesigner(parent,mode,saved,record){
   'One X, Y or X, Y, angle° per line. +X right, +Y up from drawing origin (0,0).'],xyGuide);
  const example=action(['เติมพิกัดตัวอย่าง','Insert sample points'],()=>{seedCoordinates();changed()},xyGuide,'points');
  const pcdGuide=document.createElement('div');pcdGuide.className='pcd-guide';
- const centre=action(['จัดวงรูอัตโนมัติ','Auto-centre PCD'],()=>{autoPCD=true;changed()},pcdGuide,'centre');
+ const centre=action(['จัดวงรูอัตโนมัติ','Auto-centre PCD'],()=>{
+  fields.pcdMethod.value='diameter';autoPCD=true;changed();
+ },pcdGuide,'centre');
  const range=customerHeading('small','',pcdGuide);
  const feedback=customerHeading('p','',dimensions);feedback.className='engineering-status';
  feedback.dataset.state='error';feedback.setAttribute('role','alert');
@@ -272,7 +277,11 @@ function engineeringDesigner(parent,mode,saved,record){
   fields.holeMode.name='holeMode';fields.holeMode.value=values.holeMode||'none';
   numeric('holeCount',['จำนวนรูรวม','Total holes'],values.holeCount??8);
   numeric('holeDiameter',['Ø รูเจาะ','Hole Ø'],values.holeDiameter??defaultSize(10));
+  fields.pcdMethod=listControl(dimensions,['กำหนดวงรูจาก','Set pitch circle by'],[
+   ['diameter',['เส้นผ่านศูนย์กลาง PCD','Pitch circle diameter']],['spacing',['ระยะศูนย์รูถึงศูนย์รู','Adjacent hole centres']]]);
+  fields.pcdMethod.name='pcdMethod';fields.pcdMethod.value=values.pcdMethod==='spacing'?'spacing':'diameter';
   numeric('pcd',['วงศูนย์กลางรู (PCD)','Pitch circle diameter (PCD)'],values.pcd??defaultSize(260));
+  numeric('holeSpacing',['ระยะศูนย์รูถึงศูนย์รู (เส้นตรง)','Adjacent hole centres (straight line)'],values.holeSpacing??'');
   dimensions.append(pcdGuide);
   numeric('pitch',['ระยะ Pitch','Pitch'],values.pitch??defaultSize(45));
   numeric('holeOffset',['ศูนย์รูถึงขอบ','Row offset'],values.holeOffset??defaultSize(15));
@@ -336,17 +345,29 @@ function engineeringDesigner(parent,mode,saved,record){
   if(fields.outerRadius&&fields.outerDiameter)fields.outerRadius.closest('label').hidden=value('outerDiameter')!==0;
   if(fields.innerRadius)fields.innerRadius.closest('label').hidden=value('innerDiameter')!==0;
   if(round)fields.flangeWidth.closest('label').hidden=Boolean(value('innerDiameter')||value('innerRadius'));
-  pcdGuide.hidden=!round||fields.holeMode.value!=='pcd'||!(od>bore&&bore>0);
+  pcdGuide.hidden=!round||pattern!=='pcd'||!(od>bore&&bore>0);
+  if(pattern!=='pcd')return;
+  const fromSpacing=fields.pcdMethod.value==='spacing';
+  fields.pcd.readOnly=fromSpacing;
+  fields.holeSpacing.readOnly=!fromSpacing;
+  const count=value('holeCount');
+  const factor=Number.isInteger(count)&&count>=2&&count<=96?Math.sin(Math.PI/count):0;
+  const derived=num=>Number.isFinite(num)&&num>0?Number(num.toPrecision(14)):'';
+  if(fromSpacing){
+   fields.pcd.value=factor?derived(value('holeSpacing')/factor):'';
+  }else{
+   if(autoPCD&&!pcdGuide.hidden)fields.pcd.value=derived((od+bore)/2);
+   fields.holeSpacing.value=derived(value('pcd')*factor);
+  }
   if(pcdGuide.hidden)return;
-  const midpoint=Number(((od+bore)/2).toPrecision(14));
-  if(autoPCD)fields.pcd.value=midpoint;
-  centre.setAttribute('aria-pressed',String(autoPCD));
-  localize(centre.firstElementChild,autoPCD?['จัดกึ่งกลางอัตโนมัติ','Auto-centred']:['จัดวงรูอัตโนมัติ','Auto-centre PCD']);
+  const centred=autoPCD&&!fromSpacing;
+  centre.setAttribute('aria-pressed',String(centred));
+  localize(centre.firstElementChild,centred?['จัดกึ่งกลางอัตโนมัติ','Auto-centred']:['จัดวงรูอัตโนมัติ','Auto-centre PCD']);
   const margin=Math.max(value('holeDiameter'),value('slotLength'))+2*value('edge');
   const lo=bore+margin,hi=od-margin;
   const limits=engineeringFormat(lo)+' < PCD < '+engineeringFormat(hi)+' '+units.value;
   pcdGuide.dataset.invalid=String(!(value('pcd')>lo&&value('pcd')<hi));
-  localize(range,lo<hi?['ระยะจากขอบ · '+limits+' · พิมพ์ค่าเพื่อปรับเอง','Edge limits · '+limits+' · Type to override']:
+  localize(range,lo<hi?['ระยะจากขอบ · '+limits,'Edge limits · '+limits]:
    ['เนื้อแปลนไม่พอสำหรับขนาดรูและระยะขอบนี้','Insufficient ring width for this hole and clearance']);
  }
  function settingsForDrawing(){
@@ -355,8 +376,8 @@ function engineeringDesigner(parent,mode,saved,record){
    unitCost:Number(unitCost.value),sheetWidth:Number(sheetWidth.value),sheetLength:Number(sheetLength.value)};
   if(!flange)parameters.dimensions={};
   for(const [key,field] of Object.entries(fields)){
-   if(field.closest('label').hidden)continue;
-   if(key==='holeMode')parameters[key]=field.value;
+   if(field.closest('label').hidden||(key==='holeSpacing'&&field.readOnly))continue;
+   if(key==='holeMode'||key==='pcdMethod')parameters[key]=field.value;
    else if(field.tagName==='TEXTAREA')parameters[key]=engineeringPairs(field.value,key==='holes');
    else if(!flange&&engineeringShapes[shape.value].dims.includes(key))parameters.dimensions[key]=Number(field.value);
    else parameters[key]=Number(field.value);
@@ -392,9 +413,9 @@ function engineeringDesigner(parent,mode,saved,record){
   density.closest('label').hidden=material.value!=='custom';
   if(!flange)return;
   const pattern=fields.holeMode.value;
-  for(const key of ['holeCount','holeDiameter','pcd','pitch','holeOffset','edge','start','slotLength','holes']){
+  for(const key of ['holeCount','holeDiameter','pcdMethod','pcd','holeSpacing','pitch','holeOffset','edge','start','slotLength','holes']){
    fields[key].closest('label').hidden=
-    pattern==='none'||(key==='holes'&&pattern!=='custom')||(key==='pcd'&&pattern!=='pcd')||
+    pattern==='none'||(key==='holes'&&pattern!=='custom')||(['pcdMethod','pcd','holeSpacing'].includes(key)&&pattern!=='pcd')||
     (['pitch','holeOffset'].includes(key)&&pattern!=='pitch')||(['holeCount','start'].includes(key)&&pattern==='custom');
   }
  }
@@ -554,7 +575,7 @@ function engineeringDesigner(parent,mode,saved,record){
   for(const [field,value] of changes)field.value=value;
  };
  settings.addEventListener('input',event=>{
-  if(event.target===fields.pcd)autoPCD=false;
+  if(event.target===fields.pcd||event.target===fields.pcdMethod)autoPCD=false;
   if(event.target===fields.pitch||event.target===fields.holeOffset)autoPitch=false;
   if(event.target===fields.holeMode&&fields.holeMode.value==='custom')seedCoordinates();
   if(event.target===name||event.target===reference)remember();
