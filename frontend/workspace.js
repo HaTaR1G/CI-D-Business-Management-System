@@ -139,6 +139,8 @@ function exitWorkspace(){
 el('workspaceClose').onclick=exitWorkspace;
 const originalPaint=paintNav;
 paintNav=function(){
+ const nav=el('sideNav');
+ const focusedView=nav.contains(document.activeElement)?document.activeElement.dataset.view:null;
  originalPaint();
  if(!identity)return;
  const home=document.createElement('button');home.dataset.view='dashboard';home.textContent=label('ภาพรวม','Dashboard');
@@ -164,6 +166,7 @@ paintNav=function(){
   el('sideNav').append(button);
  }
  selectNav(navTarget);
+ if(focusedView)nav.querySelector(`[data-view="${CSS.escape(focusedView)}"]`)?.focus({preventScroll:true});
 };
 async function activate(button,fn){
  const request=++workspaceRequest;

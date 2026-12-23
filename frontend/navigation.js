@@ -1,8 +1,6 @@
 'use strict';
 let navTarget='editor';
-function navIcon(button){
- if(button.querySelector(':scope > .nav-icon'))return;
- const paths={
+const navIcons={
   dashboard:'M3 4h7v7H3z M14 4h7v4h-7z M14 12h7v8h-7z M3 15h7v5H3z',
   projects:'M3 6h7l2 3h9v12H3z M7 13h10 M7 17h6',
   materials:'M3 8l9-5 9 5v9l-9 5-9-5z M3 8l9 5 9-5 M12 13v9 M7 6l9 5',
@@ -25,11 +23,13 @@ function navIcon(button){
   inspection:'M10 19H4V4h4m8 0h3v5 M8 2h8v5H8z M19 15a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M18 18l4 4',
   workDelivery:'M4 4h4m8 0h4v17H4V4 M8 2h8v5H8z M8 14l3 3 5-6',
   document:'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6'
- };
+};
+function navIcon(button){
+ if(button.querySelector(':scope > .nav-icon'))return;
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  svg.setAttribute('viewBox','0 0 24 24');svg.classList.add('nav-icon');svg.setAttribute('aria-hidden','true');
  const path=document.createElementNS(svg.namespaceURI,'path');
- path.setAttribute('d',paths[button.dataset.view]||paths.document);
+ path.setAttribute('d',navIcons[button.dataset.view]||navIcons.document);
  path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.65');
  path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');
  svg.append(path);button.prepend(svg);

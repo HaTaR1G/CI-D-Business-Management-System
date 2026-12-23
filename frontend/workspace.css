@@ -28,6 +28,15 @@ body :is(#results,#workspaceContent,.customer-dialog,#rows) .compact-actions but
  content:"";display:block;width:18px;height:18px;margin:0;background:currentColor;mask:var(--action-icon) center/contain no-repeat;
 }
 .compact-actions button[data-symbol]>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+body[data-button-mode=text] .compact-actions{flex-wrap:wrap;white-space:normal}
+body[data-button-mode=text] :is(#results,#workspaceContent,.customer-dialog,#rows) .compact-actions button[data-symbol]{
+ display:inline-block;width:auto;min-width:0;max-width:100%;height:auto;padding:4px 8px;
+ font-size:.82rem;line-height:1.25;overflow-wrap:anywhere;
+}
+body[data-button-mode=text] :is(#results,#workspaceContent,.customer-dialog,#rows) .compact-actions button[data-symbol]::before{display:none}
+body[data-button-mode=text] .compact-actions button[data-symbol]>span{
+ position:static;width:auto;height:auto;overflow:visible;clip-path:none;
+}
 body :is(#results,#workspaceContent,.customer-dialog) .compact-actions button.accent-action{
  color:var(--accent);background:var(--accent-soft);
 }
@@ -82,6 +91,11 @@ body[data-button-mode=text] .document-action-list>button[data-symbol]::before{di
 }
 button[aria-busy=true]{opacity:.62;cursor:progress}
 button.danger-action:not(:disabled):hover{color:var(--danger);background:var(--danger-bg);border-color:var(--danger)}
+#sideNav [aria-current=page]{position:relative}
+#sideNav [aria-current=page]::after{
+ content:"";position:absolute;inset-inline-start:0;top:20%;height:60%;width:3px;
+ background:var(--accent);border-radius:4px;pointer-events:none;
+}
 @media screen and (prefers-reduced-motion:no-preference){
  @keyframes cidMenuSelect{from{opacity:.65;transform:translateX(-3px)}to{opacity:1;transform:none}}
  @keyframes cidMenuReveal{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
@@ -96,11 +110,7 @@ button.danger-action:not(:disabled):hover{color:var(--danger);background:var(--d
  dialog[open]{animation:cidDialog .18s cubic-bezier(.2,.75,.25,1)}
  dialog[open]::backdrop{animation:cidFade .14s ease-out}
  #notice:not([hidden]){animation:cidNotice .18s ease-out}
- #sideNav [aria-current=page]{position:relative}
- #sideNav [aria-current=page]::after{
-  content:"";position:absolute;inset-inline-start:0;top:20%;height:60%;width:3px;
-  background:var(--accent);border-radius:4px;animation:cidActive .18s ease-out;pointer-events:none
- }
+ #sideNav [aria-current=page]::after{animation:cidActive .18s ease-out}
  button[data-symbol][aria-busy=true]{position:relative}
  button[data-symbol][aria-busy=true]::after{
   content:"";position:absolute;left:8%;right:8%;bottom:2px;height:2px;background:currentColor;

@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 from PIL import Image
 import openpyxl
 import win32crypt
-from tests.visual import capture, review_pages
+from tests.visual import capture, check_icons, check_text_only_row_actions, review_pages
 from tests import audit_behavior, new_features
 
 def exercise(focused=None):
@@ -523,6 +523,9 @@ def check_sidebar_pages(page,role):
             expect(page.locator("#workspaceMessage")).to_have_text("")
             assert view.evaluate("node=>node.children.length>0"),(role,key)
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),(role,key)
+        check_icons(page)
+    if role=="admin":
+        check_text_only_row_actions(page)
     page.locator('#sideNav button[data-view="quotation"]').click()
     print(f"PASS all {len(views)} sidebar pages for {role}, permissions, active state and desktop layout",flush=True)
 

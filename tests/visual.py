@@ -89,6 +89,42 @@ def check_motion(page):
     print("PASS unique sidebar and action icons, busy feedback, stable width and reduced motion in three modes",flush=True)
 
 
+def check_text_only_row_actions(page):
+    from playwright.sync_api import expect
+    page.locator('#sideNav [data-view="history"]').click()
+    buttons=page.locator('#results .compact-actions').first.locator('button[data-symbol]')
+    buttons.first.wait_for()
+    previous=page.locator('body').get_attribute('data-button-mode')
+    try:
+        page.evaluate("document.body.dataset.buttonMode='text'")
+        assert buttons.evaluate_all("""buttons=>buttons.every(button=>{
+          const text=button.querySelector('span');
+          return button.textContent.trim() && getComputedStyle(button,'::before').display==='none' &&
+            Number.parseFloat(getComputedStyle(button).fontSize)>=12 &&
+            (!text||getComputedStyle(text).clipPath==='none') &&
+            button.scrollWidth<=button.clientWidth+1;
+        })""")
+        page.set_viewport_size({'width':390,'height':800})
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+    finally:
+        page.evaluate('mode=>document.body.dataset.buttonMode=mode',previous)
+        page.set_viewport_size({'width':1366,'height':860})
+
+    page.emulate_media(reduced_motion='reduce')
+    try:
+        editor=page.locator('#sideNav [data-view="quotation"]')
+        editor.focus()
+        page.keyboard.press('Enter')
+        expect(editor).to_be_focused()
+        assert editor.evaluate("""button=>{
+          const marker=getComputedStyle(button,'::after');
+          return marker.content==='""' && marker.animationName==='none';
+        }""")
+    finally:
+        page.emulate_media(reduced_motion='no-preference')
+    print('PASS text-only table actions, narrow layout, keyboard focus and static reduced-motion sidebar marker',flush=True)
+
+
 def check_sidebar_scroll(page,prefix):
     from playwright.sync_api import expect
     original=page.viewport_size
@@ -141,6 +177,7 @@ def review_pages(page,prefix):
     check_command_labels(page,"th")
     check_icons(page)
     check_motion(page)
+    check_text_only_row_actions(page)
     pages=("dashboard","projects","materials","tracking","finance","customers","drafts","profile","area","employees","users","recycle","settings","audit","system")
     for key in pages:
         page.locator(f"#sideNav [data-view={key}]").click()
