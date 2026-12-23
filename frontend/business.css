@@ -1,0 +1,74 @@
+@media screen{
+ .biz-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+ .biz-page,.biz-panel,.biz-dialog,.biz-grid{min-width:0}
+ .biz-page,.biz-grid,.biz-cut{container-type:inline-size}
+ .biz-tools,.biz-tabs{display:flex;align-items:flex-end;gap:.6rem;flex-wrap:wrap}
+ .biz-tools{margin:8px 0 14px}
+ .biz-tools .list-controls{margin:0;flex:1 1 24rem;min-width:0}
+ .biz-tools .list-controls label:has(input){flex:1;min-width:min(100%,12rem)}
+ .biz-tabs button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:700}
+ .biz-tabs strong{align-self:center;overflow-wrap:anywhere}
+ .biz-grid,.biz-stats,.biz-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-block:14px}
+ .biz-stats{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px}
+ .biz-stats .biz-stat,.biz-panel{border:1px solid var(--edge);background:var(--surface);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+ .biz-panel h3,.biz-results h3{font-size:1rem;margin:0 0 10px;font-weight:700}
+ .biz-stats .biz-stat{display:flex;align-items:start;justify-content:center;flex-direction:column;gap:6px;font-size:.875rem;color:var(--muted);background:var(--subtle);text-align:left;white-space:normal}
+ .biz-stat b{font-size:1.1rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--ink)}
+ .biz-stat:nth-child(3) b{color:var(--success)}
+ .biz-page .biz-warn,.biz-warn,.biz-stat b.biz-warn{color:var(--danger);font-weight:650}
+ .biz-panel :is(.biz-bar,.biz-task),.biz-results .biz-match{width:100%;justify-content:space-between;text-align:left;border:0;box-shadow:none;background:transparent;min-height:36px;padding:7px 10px;font-size:.9rem;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
+ .biz-panel .biz-bar{display:grid;grid-template-columns:minmax(6rem,30%) 1fr 3rem;gap:.7rem}
+ .biz-bar b{text-align:right}
+ .biz-bar i{border-radius:5px;background:var(--edge);height:8px}
+ .biz-bar i:before{content:"";display:block;height:100%;background:var(--accent);border-radius:inherit;width:var(--ratio)}
+ .biz-bar[data-state=approved] i:before{background:var(--success)}
+ .biz-bar[data-state=cancelled] i:before{background:var(--muted)}
+ .biz-panel .biz-task{display:flex}
+ .biz-task b{font-variant-numeric:tabular-nums}
+ .biz-panel :is(.biz-bar,.biz-task):hover,.biz-results .biz-match:hover,.biz-stats button:hover{background:var(--accent-soft);color:var(--accent)}
+ .biz-muted,.biz-page small,.biz-picker small{color:var(--muted);font-size:.84rem;line-height:1.55}
+ .biz-muted:empty,.biz-warn:empty,.biz-picker small:empty{display:none}
+ .biz-page .table-scroll table{width:100%;table-layout:auto;min-width:730px}
+ .biz-page[data-tab=finance] .table-scroll table,.biz-page[data-tab=projects] .table-scroll table{min-width:940px}
+ .biz-page td,.biz-page th{vertical-align:middle;overflow-wrap:normal;padding:12px 10px}
+ .biz-page td{max-width:16rem;overflow-wrap:anywhere;line-height:1.5}
+ #workspaceContent.biz-page th,.biz-page td.biz-amount,.biz-page td.biz-stamp{white-space:nowrap;overflow-wrap:normal}
+ .biz-page td.biz-stamp{min-width:7rem;font-size:.88rem;font-variant-numeric:tabular-nums}
+ .biz-page .biz-stamp small{margin-top:4px}
+ .biz-page .biz-field-note{min-width:6rem}
+ .biz-page .biz-field-type,.biz-page .biz-field-project{min-width:7.2rem}
+ .biz-page .biz-field-dateDue,.biz-page .biz-field-due{white-space:nowrap}
+ .biz-page .biz-field-project small,.biz-page .biz-field-material small{margin-top:4px}
+ .biz-page .table-scroll{overscroll-behavior-x:contain}
+ .biz-page .table-scroll:focus-within{outline:1px solid var(--edge)}
+ .biz-tools .list-controls select,.biz-tools .list-controls input{width:100%}
+ @media(max-width:600px){.biz-tools .list-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.biz-tools .list-controls label:has(input){grid-column:1/-1;grid-row:1}.biz-tools .list-controls label{min-width:0}}
+ .biz-page .biz-amount{text-align:right;font-variant-numeric:tabular-nums}
+ .biz-page .biz-title{font-weight:700;display:block;min-width:9rem}
+ .biz-page td small{display:block;overflow-wrap:anywhere}
+ .biz-page .compact-actions{display:flex;gap:5px;justify-content:flex-start;flex-wrap:nowrap}
+ .biz-page .action-cell{max-width:none;width:1%;white-space:nowrap}
+ .biz-voided td{background:var(--subtle);color:var(--muted)}
+ .biz-page progress{display:block;accent-color:var(--accent);width:5rem;height:.45rem}
+ .biz-dialog.customer-dialog{width:min(660px,94vw)}
+ .biz-dialog :is(label,input,select,textarea),.biz-form :is(label,input,select,textarea){min-width:0;width:100%}
+ .biz-picker{min-width:0;display:grid;align-content:start;gap:6px}
+ .biz-form{align-items:start}
+ .biz-form .biz-full,.biz-form button[type=submit]{grid-column:1/-1}
+ .biz-form button[type=submit]{justify-self:end;min-width:110px}
+ .biz-results h3{color:var(--accent);border-top:1px solid var(--edge);padding:12px 0 0;margin:10px 0 4px}
+ .biz-results .biz-match{display:block;max-width:100%}
+ .biz-cut textarea{min-height:100px;font-variant-numeric:tabular-nums}
+ .biz-diagram{display:flex;background:var(--edge);border-radius:4px;overflow:hidden;height:14px;margin:6px 0;min-width:10rem}
+ .biz-diagram i{background:var(--accent);box-shadow:inset -1px 0 var(--surface)}
+ .biz-diagram i:nth-child(even){background:#e78949}
+ .biz-cut table td:nth-child(2){width:70%;overflow-wrap:anywhere}
+ .biz-cut button.primary{margin-top:12px}
+ body[data-button-mode=icon] :is(.biz-tools,.biz-dialog,.biz-cut,.alert-feed) button[data-symbol]:not([data-button-icon=close]){font-size:.875rem;padding:9px 13px}
+ body[data-button-mode=icon] :is(.biz-tools,.biz-dialog,.biz-cut,.alert-feed) button[data-symbol]::before{margin-inline-end:6px}
+ .alert-feed li:has(button){display:flex;gap:.5rem;flex-wrap:wrap;justify-content:space-between;align-items:center}
+ .alert-feed li button{min-height:30px}
+ @media(max-width:850px){.biz-grid,.biz-form{grid-template-columns:1fr}.biz-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.biz-panel,.biz-stats .biz-stat{padding:10px}.biz-stat b{font-size:.95rem}}
+ @media(prefers-reduced-motion:no-preference){.biz-panel,.biz-stats{animation:enterView .18s ease-out}.biz-bar i:before{animation:bizGrow .35s ease-out;transform-origin:left}}
+ @keyframes bizGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+}

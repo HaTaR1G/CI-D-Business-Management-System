@@ -1,0 +1,15 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" type="image/x-icon" href="/favicon.ico"><link rel="stylesheet" href="/frontend/language-switch.css"><title data-lang-th="เข้าสู่ระบบ | CI&amp;D Business Management System" data-lang-en="Sign in | CI&amp;D Business Management System">เข้าสู่ระบบ | CI&amp;D Business Management System</title><link rel="stylesheet" href="/frontend/theme.css"><script src="/frontend/theme.js"></script><body class="login-page"><main class="login-card"><div class="app-brand"><img src="/assets/company-logo.png" alt="Chatchai Insulation &amp; Duct"><details id="languageSwitch" class="language-switch"></details></div><p class="app-name">CI&amp;D Business Management System</p><h1 data-lang-th="เข้าสู่ระบบ" data-lang-en="Sign in">เข้าสู่ระบบ</h1><form><label for="username" data-lang-th="ชื่อผู้ใช้" data-lang-en="Username">ชื่อผู้ใช้</label><input id="username" autocomplete="username" required maxlength="128" autofocus><label for="password" data-lang-th="รหัสผ่าน" data-lang-en="Password">รหัสผ่าน</label><input id="password" type="password" autocomplete="current-password" required><details><summary data-lang-th="เปิดใช้ครั้งแรกบนเครื่องใหม่" data-lang-en="Activate device">เปิดใช้ครั้งแรกบนเครื่องใหม่</summary><label for="ticket" data-lang-th="ไฟล์บัญชีจากเครื่องเดิม (.cidaccount)" data-lang-en="Account file from the original PC (.cidaccount)">ไฟล์บัญชีจากเครื่องเดิม (.cidaccount)</label><input id="ticket" type="file" accept=".cidaccount"></details><button class="primary" data-lang-th="เข้าสู่ระบบ" data-lang-en="Sign in">เข้าสู่ระบบ</button><p id="message" role="status"></p></form></main><script src="/frontend/language.js"></script><script>
+document.querySelector('form').onsubmit=async event=>{
+ event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;
+ try{
+  const file=document.querySelector('#ticket').files[0];let transfer;
+  if(file){
+    if(file.size>6000){localize(document.querySelector('#message'),['ไฟล์บัญชีมีขนาดใหญ่เกินไป','Account file is too large']);return}
+    try{transfer=JSON.parse(await file.text())}catch{localize(document.querySelector('#message'),['ไฟล์บัญชีไม่ถูกต้อง','Invalid account file']);return}
+  }
+  const response=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({transfer,username:document.querySelector('#username').value.trim(),password:document.querySelector('#password').value})});
+  if(response.ok){location.replace('/');return}
+  localize(document.querySelector('#message'),response.status===429?['กรุณารอหนึ่งนาทีแล้วลองอีกครั้ง','Wait a minute and try again']:response.status===401?['ตรวจชื่อผู้ใช้ รหัสผ่าน หรือสอบถามผู้ดูแลเรื่องสถานะบัญชี','Check your username and password or ask an administrator about your account status']:['เปิดระบบไม่ได้ กรุณาลองอีกครั้ง','Unable to sign in. Try again.']);
+ }catch{localize(document.querySelector('#message'),['เชื่อมต่อแอปไม่ได้','Unable to connect to the app'])}finally{button.disabled=false}
+};
+</script></html>

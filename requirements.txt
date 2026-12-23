@@ -1,0 +1,9 @@
+XlsxWriter==3.2.9
+
+PyMySQL[rsa]==1.2.4
+pywin32; sys_platform == 'win32'
+cryptography>=46,<52
+
+Pillow>=10
+ezdxf==1.4.5
+shapely==2.2.0
