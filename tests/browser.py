@@ -536,6 +536,8 @@ def exercise_lifecycle(user,ceo,admin,get,post,doc,saved_id,draft):
 
     user.locator("[data-view=history]").click()
     row=user.locator(f'#results tr[data-document-id="{saved_id}"]')
+    active_snapshot=post(admin,"backup",{}).json()
+    assert str(saved_id) not in active_snapshot["documentStates"]
     row.locator('button[data-symbol="more"]').click()
     menu=user.locator(".document-actions-dialog")
     assert menu.locator('[data-symbol="history"]').is_visible()
@@ -550,6 +552,9 @@ def exercise_lifecycle(user,ceo,admin,get,post,doc,saved_id,draft):
     assert user.locator("[data-view=history][aria-current=page]").count()==1
     assert user.locator("#sideNav [aria-current=page]").count()==1
     assert get(user,f"documents/{saved_id}").status==404
+    assert post(admin,"restore",active_snapshot).status==409
+    assert get(user,f"documents/{saved_id}").status==404
+    print("PASS JSON restore rejects conflicting document state without changing the recycle bin",flush=True)
     assert change(user,"document",saved_id,"restore").status==403
     assert change(admin,"document",saved_id,"restore").ok
     assert change(user,"document",saved_id,"approve").status==403

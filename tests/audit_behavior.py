@@ -11,7 +11,7 @@ from unittest import TestCase
 from unittest.mock import patch
 from uuid import uuid4
 
-from backend import auth, customers, database, employees, http_input, management, network, pagination, server
+from backend import auth, customers, database, employees, http_input, management, network, pagination, server, workflow
 
 
 def audit_limit_mysql(admin,get):
@@ -59,6 +59,17 @@ def audit_limit_mysql(admin,get):
 
 
 class RequestTests(TestCase):
+    def test_library_restore_detects_active_snapshot_conflict_with_deleted_target(self):
+        row=[5,"QA",{"docType":"quotation"}]
+        snapshot={"companies":[],"documents":[row],"customerStates":{},"customerLinks":{},
+                  "documentStates":{"5":["deleted","2026-12-23",None,None]}}
+        incoming={"format":"cid-boq-library-v1","companies":[],"documents":[row]}
+        with patch.object(workflow,"snapshot",return_value=snapshot):
+            with self.assertRaisesRegex(workflow.Conflict,"Conflicting document state"):
+                workflow.restore(None,False,{**incoming,"documentStates":{}},lambda _:True,lambda _:True,locked=True)
+            self.assertEqual(workflow.restore(None,False,incoming,lambda _:True,lambda _:True,locked=True),
+                             {"companies":0,"documents":0})
+
     def test_static_snapshot_is_complete_and_only_caches_packaged_assets(self):
         with patch.object(server,"_static_content",{}):
             server.preload_assets()

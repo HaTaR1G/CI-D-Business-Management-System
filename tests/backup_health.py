@@ -140,6 +140,23 @@ class BackupHealthTests(TestCase):
         status.write_text('{"state":"ok","day":"2026-12-21"}',"utf8")
         self.assertTrue(mysql_backup.existing_set(empty))
 
+    def test_rotation_keeps_corrupt_file_and_configured_number_of_verified_backups(self):
+        corrupt,retained,overflow=paths=[self.path.with_name(f"cid-boq-20261221-{hour:02d}0000-22222222.cidsql")
+                                         for hour in (17,16,15)]
+        for path in paths:
+            path.write_bytes(b"fixture")
+
+        def verify(path,key):
+            if path==corrupt:
+                raise ValueError("damaged copy")
+
+        with patch.object(mysql_backup,"local_key",return_value=b"test"), \
+             patch.object(mysql_backup,"read_backup",side_effect=verify):
+            self.assertTrue(maintenance.rotate(self.path.parent,2,self.path))
+        self.assertEqual(corrupt.read_bytes(),b"fixture")
+        self.assertTrue(self.path.exists() and retained.exists())
+        self.assertFalse(overflow.exists())
+
     def test_status_always_checks_and_background_verification_expires(self):
         mysql_backup.KEY.touch()
         self.enterContext(patch.object(mysql_backup,"local_key",return_value=b"test"))

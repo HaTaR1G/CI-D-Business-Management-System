@@ -122,14 +122,25 @@ def rotate(directory,keep,latest):
                   if p!=latest and BACKUP_NAME.fullmatch(p.name) and not p.is_symlink() and p.is_file()),
                  reverse=True)
     if len(files)<keep:
-        return
+        return False
     key=mysql_backup.local_key()
-    # Authenticate the retained copies before removing older recovery points.
-    for path in files[:keep-1]:
-        mysql_backup.read_backup(path,key)
-    for path in files[keep-1:]:
-        mysql_backup.read_backup(path,key)
+    retained=1  # The new backup was verified before rotation.
+    corrupt=False
+    obsolete=[]
+    for path in files:
+        try:
+            mysql_backup.read_backup(path,key)
+        except (InvalidTag,ValueError):
+            corrupt=True
+            operations.log.warning("Keeping an unreadable automatic backup: %s",path.name)
+            continue
+        if retained<keep:
+            retained+=1
+        else:
+            obsolete.append(path)
+    for path in obsolete:
         path.unlink()
+    return corrupt
 
 
 def missing_existing_key(current,directory):
@@ -173,9 +184,11 @@ def scheduled_once(now=None):
         latest["replacedInvalid"]=True
     write_state(latest)
     try:
-        rotate(directory,keep,path)
+        rotation_warning=rotate(directory,keep,path)
     except Exception:
         operations.log.exception("Backup retention failed")
+        rotation_warning=True
+    if rotation_warning:
         write_state({**latest,"rotationWarning":True})
     operations.log.info("Scheduled backup verified")
     return True

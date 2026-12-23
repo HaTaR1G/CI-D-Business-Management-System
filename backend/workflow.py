@@ -64,6 +64,7 @@ def restore(cur, mysql, file, valid_doc, valid_company, locked=False):
     if not locked:lock(cur,mysql)
     from . import customers, lifecycle
     current = snapshot(cur)
+    has_document_states="documentStates" in file
     states = file.get("documentStates",{})
     if not isinstance(states,dict) or any(not valid_state(value) for value in states.values()):
         raise ValueError("Invalid document states")
@@ -116,7 +117,7 @@ def restore(cur, mysql, file, valid_doc, valid_company, locked=False):
                 raise Conflict("Conflicting entry in "+table+": "+str(key))
             seen.add(key)
             if key in existing:
-                if table=="documents" and state and current["documentStates"].get(str(key))!=state:
+                if table=="documents" and has_document_states and current["documentStates"].get(str(key))!=state:
                     raise Conflict("Conflicting document state: "+str(key))
                 if table=="companies" and key in customer_states and current["customerStates"][key]!=customer_states[key]:
                     raise Conflict("Conflicting customer state")

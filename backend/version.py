@@ -1,2 +1,2 @@
 APP_NAME = "CI&D Business Management System"
-VERSION = "5.0.7"
+VERSION = "6.0.0"
