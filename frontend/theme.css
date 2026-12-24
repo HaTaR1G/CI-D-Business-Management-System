@@ -1,6 +1,7 @@
 @media screen{
  *,*::before,*::after{box-sizing:border-box}
  :root{
+  color-scheme:light;--scroll-thumb:#d8d5ce;--scroll-thumb-hover:#b7b2a8;
   --page:#f5f5f3;--surface:#fff;--surface-raised:#fff;--subtle:#f9f8f6;--ink:#242820;--muted:#586054;
   --edge:#e2e0da;--accent:#ad400f;--accent-hover:#903207;--accent-soft:#fff1e8;--focus:#b8541f;
   --success:#245b37;--success-bg:#eaf5ed;--danger:#9a3431;--danger-bg:#fcefed;
@@ -12,13 +13,21 @@
   --sun:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' d='M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19m0-14-1.4 1.4M6.4 17.6 5 19m11-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'/%3E%3C/svg%3E");
  }
  :root[data-theme=dark]{
-  color-scheme:dark;
+  color-scheme:dark;--scroll-thumb:#434b47;--scroll-thumb-hover:#606a64;
   --page:#191d1c;--surface:#222726;--surface-raised:#2a302e;--subtle:#282d2b;--ink:#f5f0e9;--muted:#b9c0b7;
   --edge:#414844;--accent:#ffad78;--accent-hover:#ffd2b5;--accent-soft:#392923;--focus:#ffa96e;
   --success:#a6e3b9;--success-bg:#23382d;--danger:#ffb6ad;--danger-bg:#452a2d;
   --warning:#f9cc90;--warning-bg:#423223;--shadow:0 1px 3px #0004;--overlay-shadow:0 24px 72px #0008;
  }
  body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 var(--ui-font)}
+ /* A thin rounded thumb on a clear track, so that scrollbars sit quietly on the page. */
+ ::-webkit-scrollbar{width:12px;height:12px}
+ ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+ ::-webkit-scrollbar-thumb{
+  min-height:48px;min-width:48px;border:3px solid transparent;border-radius:999px;
+  background:var(--scroll-thumb) padding-box;
+ }
+ ::-webkit-scrollbar-thumb:hover{border-width:2px;background:var(--scroll-thumb-hover) padding-box}
  header.app-topbar{
   position:sticky;top:0;z-index:6;min-height:var(--topbar-height);padding:var(--space-3) var(--space-6);
   border:0;border-bottom:1px solid var(--edge);background:var(--surface);color:var(--ink);box-shadow:var(--shadow);
