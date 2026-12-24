@@ -6,7 +6,7 @@ import unicodedata
 import uuid
 from collections import defaultdict
 
-from . import identities, workflow
+from . import identities, lifecycle, workflow
 
 TABLES = {
     "customer_accounts": (
@@ -269,9 +269,11 @@ def history(cur,mysql,ident):
 
 def unlinked_documents(cur,mysql):
     field = "JSON_UNQUOTE(JSON_EXTRACT(d.payload,'$.{key}'))" if mysql else "json_extract(d.payload,'$.{key}')"
-    cur.execute(f"SELECT d.id,{field.format(key='customer')},{field.format(key='branch')} FROM documents d "
-                "LEFT JOIN customer_documents r ON r.document_id=d.id WHERE r.document_id IS NULL")
-    return [(ident,{"customer":name,"branch":branch or ""}) for ident,name,branch in cur.fetchall() if name]
+    cur.execute(f"SELECT d.id,{field.format(key='customer')},{field.format(key='branch')},{field.format(key='docType')} "
+                "FROM documents d LEFT JOIN customer_documents r ON r.document_id=d.id WHERE r.document_id IS NULL")
+    # The counterparty of a purchase order is a vendor, never a customer.
+    return [(ident,{"customer":name,"branch":branch or ""}) for ident,name,branch,kind in cur.fetchall()
+            if name and kind not in lifecycle.RESTRICTED]
 
 
 def is_referenced(cur,mysql,ident,profile):
@@ -290,6 +292,8 @@ def is_referenced(cur,mysql,ident,profile):
                 "WHERE COALESCE(l.state,'active')<>'purged'")
     for (raw,) in cur.fetchall():
         draft = json.loads(raw)
+        if draft.get("docType") in lifecycle.RESTRICTED:
+            continue
         if draft.get("companyId")==ident or (not draft.get("companyId") and same_customer(draft)):
             return True
     return any(same_customer(document) for _,document in unlinked_documents(cur,mysql))

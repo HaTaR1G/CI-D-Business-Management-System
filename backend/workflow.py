@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-PREFIX = {"detail":"QD","quotation":"QT", "billing":"BL", "tax":"TX", "inspection":"IR", "workDelivery":"WD"}
+PREFIX = {"detail":"QD","quotation":"QT", "billing":"BL", "tax":"TX", "receipt":"RC", "inspection":"IR", "workDelivery":"WD", "purchaseOrder":"PO"}
 LEDGER_KEY = "document-ledger"
 
 
@@ -139,7 +139,7 @@ def restore(cur, mysql, file, valid_doc, valid_company, locked=False):
                                 f"WHERE document_id={m}",(*state,key))
                 document = row[2]
                 customer_id = links.get(str(key)) or document.get("companyId")
-                if not customer_id and "customer" in document:
+                if not customer_id and "customer" in document and document.get("docType") not in lifecycle.RESTRICTED:
                     customer_id = customers.matching_account(cur,mysql,document,active_only=False)
                 if customer_id:
                     restore_customer_link(cur,mysql,key,customer_id,customers)
@@ -191,7 +191,8 @@ def add_document(cur,mysql,doc,titles,prefixes=None,locked=False,issuer_snapshot
     if issuer_snapshot is not None:
         same_kind=parent and parent.get("docType","quotation")==kind
         doc["issuerSnapshot"]=(parent.get("issuerSnapshot") if same_kind else None) or issuer_snapshot
-    if source and not doc["reference"]:
+    # A purchase order goes to a vendor, so never copy a customer document number onto it.
+    if source and not doc["reference"] and kind!="purchaseOrder":
         doc["reference"]=source["quoteNo"] or "#"+doc["sourceId"]
     number=doc["quoteNo"].strip()
     if parent and parent.get("docType","quotation")==kind and number==parent["quoteNo"].strip():

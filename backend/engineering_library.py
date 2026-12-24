@@ -25,6 +25,24 @@ REVISION_TABLES = {
         "PRIMARY KEY(project_id,revision), FOREIGN KEY(project_id) REFERENCES engineering_library(id)"
     ),
 }
+REMOVAL_TABLES = {
+    "engineering_removed": (
+        "item_id CHAR(36) PRIMARY KEY, removed INTEGER NOT NULL, changed VARCHAR(32) NOT NULL,"
+        "actor CHAR(36) NOT NULL, FOREIGN KEY(item_id) REFERENCES engineering_library(id)"
+    ),
+}
+# Removed records keep their revisions and can be restored; the app account cannot delete rows.
+PRESENT = ("NOT EXISTS (SELECT 1 FROM engineering_removed x "
+           "WHERE x.item_id=engineering_library.id AND x.removed=1)")
+
+
+def name_digest(label):
+    return hashlib.sha256(" ".join(label.casefold().split()).encode()).hexdigest()
+
+
+def removal(cur,mysql,ident):
+    cur.execute("SELECT removed FROM engineering_removed WHERE item_id="+("%s" if mysql else "?"),(ident,))
+    return cur.fetchone()
 
 
 def text(value,limit,required=False):
@@ -44,7 +62,13 @@ SELECT="SELECT id,owner_id,kind,name,category,shared,revision,updated,payload"
 
 def directory(cur,mysql,user,page):
     m="%s" if mysql else "?"
-    source=f"FROM engineering_library WHERE (owner_id={m} OR shared=1)"
+    if page.filter=="removed":
+        page.filter=""
+        # Administrators also manage the company templates they removed.
+        owned=f"(owner_id={m} OR shared=1)" if user["role"]=="admin" else f"owner_id={m}"
+        source=f"FROM engineering_library WHERE NOT ({PRESENT}) AND {owned}"
+    else:
+        source=f"FROM engineering_library WHERE {PRESENT} AND (owner_id={m} OR shared=1)"
     rows,meta=page.read(cur,mysql,SELECT,source,(user["id"],),("updated","id"),
                         ("name","category"),"kind",KINDS)
     return pagination.result([public(row) for row in rows],meta)
@@ -82,7 +106,7 @@ def prepare(user,doc):
     if len(payload.encode("utf-8"))>48000:
         raise ValueError("Design exceeds the storage limit")
     actor=user["id"]
-    digest=hashlib.sha256(" ".join(label.casefold().split()).encode()).hexdigest()
+    digest=name_digest(label)
     ident=doc.get("id")
     if ident is not None and (not isinstance(ident,str) or str(uuid.UUID(ident))!=ident):
         raise ValueError("Invalid design identifier")
@@ -105,6 +129,9 @@ def save(cur,mysql,prepared):
         previous=cur.fetchone()
         if not previous or previous[0]!=actor:
             raise PermissionError()
+        state=removal(cur,mysql,ident)
+        if state and state[0]:
+            raise workflow.Conflict("This record was deleted. Save it as a copy or restore it first.")
         if (kind,requested_revision)!=previous[1:3]:
             raise workflow.Conflict("Engineering record changed. Reopen the record.")
         revision=previous[2]+1
@@ -131,7 +158,7 @@ def history(cur,mysql,user,ident,page):
     if str(uuid.UUID(ident))!=ident:
         raise ValueError("Invalid design identifier")
     m="%s" if mysql else "?"
-    cur.execute(f"{SELECT} FROM engineering_library WHERE id={m} AND owner_id={m} AND kind<>'material'",(ident,user["id"]))
+    cur.execute(f"{SELECT} FROM engineering_library WHERE id={m} AND owner_id={m} AND kind<>'material' AND {PRESENT}",(ident,user["id"]))
     live=cur.fetchone()
     if live is None:raise PermissionError()
     rows,meta=page.read(cur,mysql,"SELECT revision,name,category,updated,payload",
@@ -144,6 +171,48 @@ def history(cur,mysql,user,ident,page):
             meta["total"]=1
     return pagination.result([dict(revision=r,name=n,category=c,updated=t,design=json.loads(p),kind=live[2])
                               for r,n,c,t,p in rows],meta)
+
+
+def transition(cur,mysql,user,doc):
+    ident,action=doc.get("id"),doc.get("action")
+    if action not in ("remove","restore"):
+        raise ValueError("Invalid library action")
+    if not isinstance(ident,str) or str(uuid.UUID(ident))!=ident or type(doc.get("revision")) is not int:
+        raise ValueError("Invalid design identifier")
+    m="%s" if mysql else "?"
+    cur.execute(f"SELECT owner_id,kind,name,shared,revision FROM engineering_library WHERE id={m}",(ident,))
+    row=cur.fetchone()
+    if not row or not (row[0]==user["id"] or row[3] and user["role"]=="admin"):
+        raise PermissionError()
+    owner,kind,name,_,revision=row
+    if doc["revision"]!=revision:
+        raise workflow.Conflict("Engineering record changed. Refresh the list.")
+    removing=action=="remove"
+    state=removal(cur,mysql,ident)
+    if bool(state and state[0])==removing:
+        return False
+    if removing:
+        # Free the name so that a new record can use it.
+        digest=hashlib.sha256(("removed:"+ident).encode()).hexdigest()
+    else:
+        # The name may have been reused while the record was removed; number the restored one.
+        label,number=name,1
+        while True:
+            digest=name_digest(label)
+            cur.execute(f"SELECT 1 FROM engineering_library WHERE owner_id={m} AND kind={m} AND name_hash={m}",
+                        (owner,kind,digest))
+            if not cur.fetchone():
+                break
+            number+=1
+            label=f"{name[:150]} ({number})"
+        name=label
+    cur.execute(f"UPDATE engineering_library SET name={m},name_hash={m} WHERE id={m}",(name,digest,ident))
+    values=(int(removing),lifecycle.stamp(),user["id"],ident)
+    if state:
+        cur.execute(f"UPDATE engineering_removed SET removed={m},changed={m},actor={m} WHERE item_id={m}",values)
+    else:
+        cur.execute(f"INSERT INTO engineering_removed(removed,changed,actor,item_id) VALUES ({m},{m},{m},{m})",values)
+    return True
 
 
 def draft_for_issue(cur,mysql,user,selection,document):

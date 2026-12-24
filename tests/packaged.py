@@ -69,6 +69,8 @@ def exercise(exe,root,local):
             assert page.title()==APP_NAME
             assert page.locator(".app-topbar .app-name").inner_text()==APP_NAME
             assert page.request.get(url+"/api/me").json()["version"]==expected
+            from tests.browser import check_backup_dialog
+            check_backup_dialog(page)
             assert page.request.get(url+"/assets/flag-gb.svg").ok
             users=page.request.get(url+"/api/users?page=1&q=new_user").json()["items"]
             assert users and users[0]["active"] is False

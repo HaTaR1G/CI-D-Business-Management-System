@@ -147,7 +147,7 @@
  .customer-workspace .customer-name:hover{color:var(--accent)}
  #notice{padding:12px 17px;background:var(--surface-raised);color:var(--ink);border:1px solid var(--edge);border-inline-start:4px solid var(--accent);box-shadow:var(--overlay-shadow)}
  #notice[data-kind=error]{border-inline-start-color:var(--danger)}
- #workspace[aria-busy=true] #workspaceContent:empty{background:linear-gradient(110deg,var(--subtle) 25%,var(--surface) 50%,var(--subtle) 75%);background-size:220% 100%;border-radius:var(--radius)}
+ #workspace[aria-busy=true] #workspaceContent:empty{background:var(--subtle);border-radius:var(--radius)}
  .language-switch>summary,.language-switch>div,.language-switch button{background:var(--surface);color:var(--ink);border-color:var(--edge)}
  .language-switch>summary:hover,.language-switch[open]>summary,.language-switch button[aria-current=true]{background:var(--accent-soft);color:var(--accent)}
  .language-switch>div{box-shadow:var(--shadow)}

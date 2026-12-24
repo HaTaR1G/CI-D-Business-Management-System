@@ -21,6 +21,8 @@ const navIcons={
   billing:'M3 7h18v13H3z M6 4h12 M3 11h18 M15 14h6v3h-6z',
   tax:'M5 21V3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2z M9 15l6-6 M9 9h.2 M14.8 15h.2',
   inspection:'M10 19H4V4h4m8 0h3v5 M8 2h8v5H8z M19 15a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M18 18l4 4',
+  receipt:'M6 2h12v20l-3-2-3 2-3-2-3 2z M9 7h6 M9 11h6 M9 15h3',
+  purchaseOrder:'M2 3h3l3 12h11l3-9H6 M10 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0 M19 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0',
   workDelivery:'M4 4h4m8 0h4v17H4V4 M8 2h8v5H8z M8 14l3 3 5-6',
   document:'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6'
 };
@@ -78,7 +80,7 @@ const baseRender=render;
 render=function(){baseRender();refreshDetail();paintNav()};
 function paintNav(){
  const nav=el('sideNav');nav.replaceChildren();
- for(const [kind,names] of Object.entries(formNames)){
+ for(const [kind,names] of availableForms()){
   const button=document.createElement('button');button.textContent=wording(...names);
   button.dataset.view=kind;
   if(kind==='quotation')button.dataset.sectionStart='';

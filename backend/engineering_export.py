@@ -208,7 +208,7 @@ def vector(result):
 def report(name,result,language,reference=""):
     rows="".join(f"<tr><th>{x[language=='en']}</th><td>{result[k]:,.6f}</td></tr>" for k,x in metrics(result))
     geometry=vector(result) if "outline" in result else ""
-    return f"""<!DOCTYPE html><html lang="{language}"><meta charset="utf-8">
+    return f"""<!DOCTYPE html><html lang="{language}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <style>@page{{size:A4;margin:12mm}}body{{font:12pt 'Leelawadee UI',Tahoma,sans-serif;color:#263440}}
 h1{{font-size:20pt;border-top:4px solid #df702f;padding-top:12px}}svg{{width:100%;max-height:340px}}
 table{{width:100%;border-collapse:collapse}}th,td{{padding:4px 10px;border-bottom:1px solid #dfdbd8}}

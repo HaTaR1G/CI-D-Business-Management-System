@@ -4,11 +4,17 @@ const formNames={
   detail:['ใบเสนอราคาแบบละเอียด','Detailed quotation'],
   billing:['ใบวางบิล','Billing Note'],
   tax:['ใบกำกับภาษี','Tax Invoice'],
+  receipt:['ใบเสร็จรับเงิน','Receipt'],
   inspection:['ใบขอให้ตรวจสอบงาน','Work Inspection Request'],
-  workDelivery:['ใบส่งมอบงาน','Work Delivery Note']
+  workDelivery:['ใบส่งมอบงาน','Work Delivery Note'],
+  purchaseOrder:['ใบสั่งซื้อ','Purchase Order']
 };
+// A purchase order is addressed to a vendor and carries purchase prices.
+const vendorForm=kind=>kind==='purchaseOrder';
+function canUseForm(kind){return !vendorForm(kind)||['admin','ceo'].includes(typeof identity!=='undefined'?identity?.role:undefined)}
+const availableForms=()=>Object.entries(formNames).filter(([kind])=>canUseForm(kind));
 const extraDefaults={equipmentSpec:'',pipeSpec:'',poNumber:'',clientSigner:'',customerEmail:'',inspectorCompany:'',docType:'quotation',taxId:'',branch:'',reference:'',dueDate:'',note:'',location:'',inspector:'',outcome:'pending',inspectionDate:'',copyKind:'original',
-  deliveryDept:'',deliveryDetails:'',deliveryReceiver:'',receivedOn:'',deliveredOn:''};
+  deliveryDept:'',deliveryDetails:'',deliveryReceiver:'',receivedOn:'',deliveredOn:'',paymentMethod:''};
 const inspectionFields={code:['รหัสสินค้า','Item code'],po:['เลขใบสั่งซื้อ','PO number'],accepted:['จำนวนที่ผ่านตรวจ','Accepted qty'],invoice:['เลขใบแจ้งหนี้','Invoice number']};
 const deliveryFields={quotationRef:['เลขที่ใบเสนอราคา','Quotation no.'],taxRef:['เลขที่ใบกำกับภาษี','Tax invoice no.']};
 function signatureCompany(name){return name.replace(/\s*(?:[（(]\s*(?:สำนักงานใหญ่|Head\s+Office)\s*[)）]|(?:[–—,-]\s*|\s+)(?:สำนักงานใหญ่|Head\s+Office))\s*$/iu,'').trim()}
@@ -19,22 +25,32 @@ function refreshForm(){
   document.querySelector('.title h1').textContent=formTitle();
   el('preview').textContent=wording('ดู','Preview ')+formTitle();
   for(const node of document.querySelectorAll('[data-forms]'))node.hidden=!node.dataset.forms.split(' ').includes(kind==='detail'?'quotation':kind);
+  for(const node of document.querySelectorAll('[data-party]')){
+    const [th,en,vendorTh,vendorEn]=node.dataset.party.split('|');
+    localize(node,vendorForm(kind)?[vendorTh,vendorEn]:[th,en]);
+  }
+  for(const option of el('docType').options)option.hidden=option.disabled=!canUseForm(option.value);
+  el('docType').value=kind;
+  if(vendorForm(kind)&&typeof loadVendorChoices==='function')loadVendorChoices();
 }
 function configurePrint(internal){
   const kind=data.docType;
   if(internal||['quotation','detail'].includes(kind))return;
   const quote=el('quote'),info=quote.querySelector('.qinfo'),footer=quote.querySelector('.document-footer');
   const inspection=kind==='inspection',tax=kind==='tax',delivery=kind==='workDelivery';
+  const receipt=kind==='receipt',order=vendorForm(kind);
   const details=(label,value)=>value?'<p><b>'+label+'</b> · '+escapeText(value)+'</p>':'';
   const field=(th,en,key)=>details(wording(th,en),data[key]);
   const left=info.firstElementChild,right=info.lastElementChild;
-  left.innerHTML='<b>'+escapeText(data.customer)+'</b>'+field('ที่อยู่','Address','address')+field('เลขผู้เสียภาษี','Tax ID','taxId')+field('สถานประกอบการ','Branch','branch')+field('โทร.','Phone','contact')+field('เรียน','Attention','buyer');
+  left.innerHTML=(order?wording('ผู้ขาย · ','Vendor · '):'')+'<b>'+escapeText(data.customer)+'</b>'+field('ที่อยู่','Address','address')+field('เลขผู้เสียภาษี','Tax ID','taxId')+field('สถานประกอบการ','Branch','branch')+field('โทร.','Phone','contact')+(order||receipt?'':field('เรียน','Attention','buyer'));
   right.innerHTML=field('เลขที่','Document no.','quoteNo')+field('วันที่','Date','date')+field('อ้างอิง','Reference','reference')+field('โครงการ','Project','project');
   const caption=quote.querySelector('.qtitle');
   caption.replaceChildren();const title=document.createElement('b');title.textContent=tax?'ใบกำกับภาษี':formTitle();caption.append(title);
   if(language==='th'||tax)caption.append(document.createTextNode(formNames[kind][1].toUpperCase()));
   if(tax)caption.append(document.createElement('br'),document.createTextNode(data.copyKind==='copy'?wording('สำเนา','Copy'):wording('ต้นฉบับ','Original')));
   if(kind==='billing')right.insertAdjacentHTML('beforeend',field('ครบกำหนด','Due date','dueDate')+field('ผู้ขาย','Salesperson','author'));
+  if(receipt)right.insertAdjacentHTML('beforeend',field('ชำระโดย','Paid by','paymentMethod'));
+  if(order)right.insertAdjacentHTML('beforeend',field('กำหนดส่งสินค้า','Deliver by','dueDate')+field('ผู้สั่งซื้อ','Ordered by','author'));
   if(inspection)right.insertAdjacentHTML('beforeend',field('สถานที่ตรวจ','Inspection location','location')+field('วันที่นัดตรวจ','Requested inspection date','inspectionDate'));
   if(delivery)right.insertAdjacentHTML('beforeend',field('หน่วยงาน','Department','deliveryDept')+field('ผู้ตรวจรับงาน','Accepted by','deliveryReceiver'));
   if(inspection){
@@ -42,7 +58,14 @@ function configurePrint(internal){
     right.insertAdjacentHTML('beforeend',details(wording('ผลตรวจ','Inspection result'),wording(...outcomes[data.outcome])));
   }
   footer.querySelector('p').remove();footer.querySelector('.bank').remove();footer.querySelector('.order-confirmation')?.remove();
-  const notes=document.createElement('p');notes.className='form-notes';notes.textContent=data.note?wording('หมายเหตุ · ','Notes · ')+data.note:'';footer.prepend(notes);
+  const notes=document.createElement('p');notes.className='form-notes';
+  notes.textContent=[
+    receipt?wording('ได้รับเงินตามรายการข้างต้นแล้ว','Payment for the items above has been received.'):'',
+    order&&data.delivery?wording('การส่งสินค้า · ','Delivery · ')+displayField('delivery'):'',
+    order&&data.payment?wording('การชำระเงิน · ','Payment · ')+displayField('payment'):'',
+    data.note?wording('หมายเหตุ · ','Notes · ')+data.note:''
+  ].filter(Boolean).join('\n');
+  footer.prepend(notes);
   const [receiver,issuer]=footer.querySelectorAll('.signatures section');
   if(delivery){
     receiver.querySelector('b').textContent=wording('ผู้ตรวจรับงาน','Accepted by');
@@ -73,8 +96,15 @@ function configurePrint(internal){
     }
     return;
   }
-  receiver.querySelector('b').textContent=inspection?wording('ผู้รับงาน','Received by'):tax?wording('ผู้รับเอกสาร','Received by'):wording('ผู้รับวางบิล','Billing note received by');
-  issuer.querySelector('b').textContent=inspection?wording('ผู้ส่งมอบงาน','Submitted by'):tax?wording('ผู้ออกใบกำกับภาษี','Issued by'):wording('ผู้วางบิล','Billed by');
+  const [from,by]={
+    inspection:[['ผู้รับงาน','Received by'],['ผู้ส่งมอบงาน','Submitted by']],
+    tax:[['ผู้รับเอกสาร','Received by'],['ผู้ออกใบกำกับภาษี','Issued by']],
+    receipt:[['ผู้จ่ายเงิน','Paid by'],['ผู้รับเงิน','Received by']],
+    purchaseOrder:[['ผู้ขายรับใบสั่งซื้อ','Accepted by vendor'],['ผู้สั่งซื้อ','Ordered by']],
+    billing:[['ผู้รับวางบิล','Billing note received by'],['ผู้วางบิล','Billed by']]
+  }[kind];
+  receiver.querySelector('b').textContent=wording(...from);
+  issuer.querySelector('b').textContent=wording(...by);
   if(!inspection)return;
   const third=receiver.cloneNode(true);third.querySelector('b').textContent=wording('ผู้ตรวจสอบงาน','Inspected by');
   third.querySelector('.signature-space').after(document.createTextNode(data.inspector));receiver.after(third);issuer.parentElement.prepend(issuer);
@@ -111,9 +141,9 @@ function completeDocumentDetails(internal){
     add(quote.querySelector('.document-footer > p'),wording('หมายเหตุ','Notes'),data.note);
   }else{
     add(left,wording('เรียน','Attention'),displayField('recipient'));
-    add(left,'Vendor',data.vendor);
+    if(!vendorForm(kind))add(left,'Vendor',data.vendor);
   }
-  if(kind!=='inspection')add(right,wording('ใบสั่งซื้อ','PO'),data.poNumber);
+  if(kind!=='inspection'&&!vendorForm(kind))add(right,wording('ใบสั่งซื้อ','PO'),data.poNumber);
   const signatures=quote.querySelector('.signatures');
   const sender=el('preparedSignature').closest('section');
   for(const section of signatures.querySelectorAll('section')){
@@ -181,7 +211,8 @@ function applyIssuer(){
  append(quote.querySelector('.qtitle'),'div',config.header,'document-custom-header');
  append(quote.querySelector('.qinfo > div:last-child'),'p',config.standardInfo,'document-standard');
  const footer=quote.querySelector('.document-footer');
- append(footer.querySelector('.document-terms')||footer.querySelector('.form-notes'),'span',config.terms,'document-standard');
+ // Company terms are sales terms, so they stay off a purchase order.
+ if(!vendorForm(data.docType))append(footer.querySelector('.document-terms')||footer.querySelector('.form-notes'),'span',config.terms,'document-standard');
  append(footer,'p',config.footer,'document-custom-footer');
  if(config.bank&&footer.querySelector('.bank'))footer.querySelector('.bank').textContent=config.bank;
  if(['Leelawadee UI','Tahoma','Arial','Segoe UI'].includes(config.font))quote.style.setProperty('--document-font',`"${config.font}", Tahoma, sans-serif`);

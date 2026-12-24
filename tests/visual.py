@@ -115,6 +115,8 @@ def check_text_only_row_actions(page):
         editor=page.locator('#sideNav [data-view="quotation"]')
         editor.focus()
         page.keyboard.press('Enter')
+        # Leaving a purchase order syncs that draft before the quotation appears.
+        expect(editor).to_have_attribute('aria-current','page')
         expect(editor).to_be_focused()
         assert editor.evaluate("""button=>{
           const marker=getComputedStyle(button,'::after');
@@ -267,7 +269,7 @@ def review_pages(page,prefix):
     )
     page.set_viewport_size({"width":1366,"height":860})
     capture(page,f"{prefix}-history")
-    for view in ("quotation","detail","billing","tax","inspection","workDelivery"):
+    for view in ("quotation","detail","billing","tax","receipt","inspection","workDelivery"):
         page.locator(f"#sideNav [data-view={view}]").click()
         assert page.input_value("#docType")==view
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")

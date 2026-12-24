@@ -20,6 +20,8 @@ async function loadDocumentSettings(){
 }
 let openedArchive=null,defaultAuthor=true;
 let draftId=crypto.randomUUID(),draftRevision=0,draftSaved='',draftInFlight=null,draftConflict=false,draftPending=null,draftRejected='';
+// The draft left on the other side, so that a look at a purchase order and back keeps the work.
+let partyStash=null;
 const originalNew=newDocument;
 newDocument=function(){const doc=originalNew();if(companySettings){doc.vat=companySettings.vat;doc.issuerSnapshot=JSON.stringify(companySettings)}return doc};
 async function api(path,body,signal=AbortSignal.timeout(25000)){
@@ -47,6 +49,28 @@ async function api(path,body,signal=AbortSignal.timeout(25000)){
  return payload;
 }
 function label(th,en){return wording(th,en)}
+// Leave the open draft as it is and show the one for the vendor (or customer) side.
+async function switchParty(kind){
+ if(!canUseForm(kind))return;
+ try{
+  await autosave();
+  if(identity&&JSON.stringify(data)!==draftSaved&&data.items.some(item=>Object.values(item).some(Boolean))
+     &&!confirm(label('ร่างปัจจุบันยังไม่ได้ซิงก์ ต้องการเปลี่ยนประเภทต่อหรือไม่?','The current draft is unsynced. Change type anyway?'))){
+   render();return;
+  }
+  const leaving={vendor:vendorForm(data.docType),data:structuredClone(data),id:draftId,revision:draftRevision,saved:draftSaved,defaultAuthor,archive:openedArchive};
+  const back=partyStash?.vendor===vendorForm(kind)?partyStash:null;
+  if(back){
+   replaceDocument(back.data);
+   setDraft(back.id,back.revision);draftSaved=back.saved;defaultAuthor=back.defaultAuthor;openedArchive=back.archive;
+   render();save();
+   if(data.docType!==kind){el('docType').value=kind;el('docType').dispatchEvent(new Event('input'))}
+  }else{replaceDocument(partyDraft(data,kind));defaultAuthor=true}
+  partyStash=leaving;
+  el('serverStatus').textContent=back?label('กลับมาที่ร่างเดิม','Back to the draft you left')
+   :label('เปิดร่างใหม่ คัดลอกเฉพาะรายการงาน กรุณากรอกคู่ค้าและราคา','New draft with the work items only. Enter the other party and prices.');
+ }catch(error){showError(error)}
+}
 function autosave(){
  if(!identity||draftConflict)return Promise.resolve();
  if(!draftInFlight)draftInFlight=syncDraft().finally(()=>{draftInFlight=null;appAlerts.update()});
@@ -57,8 +81,9 @@ async function syncDraft(){
   if(!draftPending){
    const snapshot=JSON.stringify(data);
    if(snapshot===draftSaved||snapshot===draftRejected)return;
-   if(invalidDocumentControl()){
-    el('syncStatus').textContent=label('ร่างมีข้อมูลที่ต้องแก้ก่อนซิงก์','Correct the draft before syncing');
+   const invalid=invalidDocumentControl();
+   if(invalid){
+    el('syncStatus').textContent=draftProblem(invalid);
     return;
    }
    draftPending={id:draftId,revision:draftRevision,snapshot};
@@ -98,7 +123,7 @@ window.addEventListener('beforeunload',event=>{
 });
 const originalReplace=replaceDocument;
 function setDraft(id,revision){
- draftId=id;draftRevision=revision;draftConflict=false;draftPending=null;draftRejected='';
+ draftId=id;draftRevision=revision;draftConflict=false;draftPending=null;draftRejected='';partyStash=null;
  appAlerts.update();
  removeLocal(key+'-draft-pending');
  writeLocal(key+'-draft',JSON.stringify({id,revision}));
@@ -138,8 +163,13 @@ function exitWorkspace(){
 }
 el('workspaceClose').onclick=exitWorkspace;
 const originalPaint=paintNav;
+let navSignature='';
 paintNav=function(){
  const nav=el('sideNav');
+ // Only the account and the language change the menu. Rebuilding it on every edit replays its animations.
+ const signature=identity?JSON.stringify([language,identity.id,identity.role,identity.username]):'';
+ if(signature&&signature===navSignature&&nav.querySelector('[data-view=dashboard]'))return selectNav(navTarget);
+ navSignature=signature;
  const focusedView=nav.contains(document.activeElement)?document.activeElement.dataset.view:null;
  originalPaint();
  if(!identity)return;
@@ -295,7 +325,7 @@ async function draftPage(initialSearch=''){
    await reload();
   },actions).className='danger-action';
  }
- },{initialSearch,filters:[['',['ทุกประเภท','All types']],...Object.entries(formNames)],
+ },{initialSearch,filters:[['',['ทุกประเภท','All types']],...availableForms()],
      sortFields:[['updated',['วันที่แก้ไข','Updated']],['customer',['ลูกค้า','Customer']],['project',['โครงการ','Project']]],
      extra:controls=>({state:listControl(controls,['สถานะ','Status'],[
       ['',['ทุกสถานะ','All statuses']],['active',['ฉบับร่าง','Draft']],['issued',['ออกเอกสารแล้ว','Issued']]])})});
@@ -584,7 +614,10 @@ async function startWorkspace(){
   }else{
    removeLocal(key+'-draft');
   }
-  const current=own||newDocument();
+  let current=own||newDocument();
+  if(!canUseForm(current.docType||'quotation')){
+   current=newDocument();draftId=crypto.randomUUID();draftRevision=0;draftPending=null;removeLocal(key+'-draft');
+  }
   if(!identity.canSign)current.signatureMode='manual';
   defaultAuthor=!own;
   originalReplace(current);assignAuthor();renderIdentity();paintNav();

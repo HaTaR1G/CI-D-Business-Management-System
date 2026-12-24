@@ -91,7 +91,7 @@ def exercise(user,ceo,admin,other,get,post):
     assert get(admin,"customers/"+prospect["id"]).status==404
 
     ids=[]
-    for kind in server.DOC_TYPES:
+    for kind in [k for k in server.DOC_TYPES if k!="purchaseOrder"]:
         user.locator(f"[data-view={kind}]").click()
         user.locator("#companyList").select_option(ident)
         user.locator("#companyContact").select_option("1")

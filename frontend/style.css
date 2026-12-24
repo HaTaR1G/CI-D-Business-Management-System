@@ -105,6 +105,8 @@ body[data-paper=landscape] .document-footer .order-confirmation{margin-top:2mm;p
 .type-selector{display:flex;align-items:center;gap:12px}.type-selector select{font-size:16px}
 .project textarea{display:block;width:100%;padding:8px;font:inherit;border:1px solid #bbb;border-radius:5px}
 .form-notes{white-space:pre-wrap}.form-notes:empty{display:none}
+body:not([data-kind=purchaseOrder]) #vendorBar,body[data-kind=purchaseOrder] #companyBar{display:none!important}
+body[data-kind=purchaseOrder] .scroll :is(td,th):is(:nth-child(6),:nth-child(7)),body[data-kind=purchaseOrder] .summary .line:has(#material,#labor,#profit),body[data-kind=purchaseOrder] .hint,body[data-kind=purchaseOrder] .overview div:nth-child(2){display:none}
 body[data-kind=inspection] .scroll :is(td,th):nth-child(n+6):nth-child(-n+9),body[data-kind=inspection] .summary,body[data-kind=inspection] .hint,body[data-kind=inspection] .overview div:not(:first-child){display:none}
 .quotation-sheet .inspection-table th:nth-child(2){width:27%}
 .quotation-sheet .inspection-table td{overflow-wrap:anywhere}
@@ -115,10 +117,10 @@ body[data-kind=inspection] .scroll :is(td,th):nth-child(n+6):nth-child(-n+9),bod
 .sign-company{font-weight:600;margin-top:1mm}
 .welcome{display:none}
 @media screen and (prefers-reduced-motion:no-preference){
- .welcome{display:grid;place-content:center;position:fixed;inset:0;z-index:9;background:#282a2c;color:white;font:700 32px Tahoma,sans-serif;pointer-events:none;animation:cid-intro .8s ease both}
- .welcome i{height:3px;margin-top:10px;background:#f58029;transform-origin:left;animation:cid-line .45s ease both}
+ .welcome{display:grid;place-content:center;position:fixed;inset:0;z-index:9;background:#282a2c;color:white;font:700 32px Tahoma,sans-serif;pointer-events:none;animation:cid-intro .45s ease both}
+ .welcome i{height:3px;margin-top:10px;background:#f58029;transform-origin:left;animation:cid-line .25s ease-out both}
  @keyframes cid-line{from{transform:scaleX(0)}to{transform:scaleX(1)}}
- @keyframes cid-intro{0%,55%{opacity:1}100%{opacity:0;visibility:hidden}}
+ @keyframes cid-intro{0%,40%{opacity:1}100%{opacity:0;visibility:hidden}}
 }
 @media(max-width:620px){.entry-grid{grid-template-columns:1fr}}
 
@@ -252,8 +254,8 @@ body[data-kind=inspection] .scroll :is(td,th):nth-child(n+6):nth-child(-n+9),bod
  #workspaceContent .table-scroll td,#workspaceContent .table-scroll th{text-align:left;white-space:normal;max-width:460px}
  #workspaceContent .table-scroll td:last-child{text-align:right}
  #workspaceContent>button{margin:4px 8px 4px 0}
- #workspace[aria-busy=true] #workspaceContent:empty{height:160px;background:linear-gradient(110deg,#f5f6f7 30%,#fff 45%,#f5f6f7 60%);background-size:200% 100%;animation:load 1.1s linear infinite}
- @keyframes load{to{background-position:-200% 0}}
+ #workspace[aria-busy=true] #workspaceContent:empty{height:160px;background:#f0f1f3;animation:load .7s ease-in-out infinite alternate}
+ @keyframes load{to{opacity:.45}}
  @keyframes enterView{from{opacity:.25;transform:translateY(5px)}}
  #notice{position:fixed;right:24px;bottom:24px;z-index:999;background:#202c35;color:white;border-left:4px solid #ff842f;padding:14px 22px;max-width:min(430px,88vw);border-radius:8px;box-shadow:0 10px 30px #0002}
  [hidden]{display:none!important}

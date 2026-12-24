@@ -91,7 +91,7 @@ function archiveActions(entry){
     await loadArchivePage();
   };
   if(entry.state==='active'){
-    option(['สร้างเอกสารต่อ','Create related document'],()=>prepareRelated(entry));
+    if(!vendorForm(entry.kind))option(['สร้างเอกสารต่อ','Create related document'],()=>prepareRelated(entry));
     const manager=['ceo','admin'].includes(identity.role);
     if(!entry.approvedAt&&manager)
       option(['อนุมัติ','Approve'],()=>run('approve'));
@@ -116,7 +116,7 @@ function listBadge(cell,state,labels){
   badge.className='customer-badge '+state;cell.append(badge);return badge;
 }
 function isAccountingArchive(entry){
-  return ['tax','billing'].includes(entry.kind);
+  return ['tax','billing','receipt'].includes(entry.kind);
 }
 async function archiveOutput(entry,format,edition=isAccountingArchive(entry)?'original':'current'){
   const viewer=format==='print'?window.open('','_blank'):null;
@@ -158,7 +158,7 @@ function archiveDownloads(entry){
 function paintArchiveTypes(){
   const kind=el('archiveType').value;
   el('archiveType').replaceChildren(new Option(t('ทุกประเภท'),''));
-  for(const [value,names] of Object.entries(formNames))el('archiveType').add(new Option(wording(...names),value));
+  for(const [value,names] of availableForms())el('archiveType').add(new Option(wording(...names),value));
   el('archiveType').value=kind;
 }
 el('library').onclick=async()=>{
@@ -185,9 +185,15 @@ loadArchivePage=pagedList({controls:archiveControls,footer:el('archivePages'),
   onLoading:()=>listNotice(el('results'),['กำลังโหลดเอกสาร…','Loading documents…']),
   onError:error=>{listNotice(el('results'),[error.message,error.message]);action(['ลองอีกครั้ง','Retry'],()=>loadArchivePage(),el('results'))}});
 el('closeArchive').onclick=()=>closeArchive();
+// Start a draft for the other side of the trade: keep the work items, never the prices or the party.
+function partyDraft(source,kind,items=source.items){
+  const work=items.map(item=>({...item,material:'',labor:'',sale:''}));
+  return {...newDocument(),docType:kind,project:source.project,vat:source.vat,
+    recipient:vendorForm(kind)?'ฝ่ายขาย':'ฝ่ายจัดซื้อ',items:work.length?work:[blank()]};
+}
 el('newDoc').onclick=()=>{
   if(!confirm(t('เริ่มเอกสารใหม่แทนฉบับร่างบนหน้าจอ? เอกสารในคลังจะยังเปิดได้')))return;
-  replaceDocument({...newDocument(),docType:data.docType});defaultAuthor=true;
+  replaceDocument({...newDocument(),docType:data.docType,...(vendorForm(data.docType)?{recipient:'ฝ่ายขาย'}:{})});defaultAuthor=true;
   el('serverStatus').textContent='';el('project').focus();
 };
 if(['http:','https:'].includes(location.protocol)){
@@ -232,7 +238,7 @@ async function prepareRelated(entry){
   const source=await fetchDocuments('/'+entry.id);
   const dialog=el('relatedDialog'), list=el('relatedItems'), select=el('relatedType');
   select.replaceChildren();
-  for(const [kind,names] of Object.entries(formNames)){
+  for(const [kind,names] of availableForms()){
     if(kind!==entry.kind)select.add(new Option(wording(...names),kind));
   }
   el('relatedSource').textContent=source.quoteNo||'#'+entry.id;
@@ -247,36 +253,73 @@ async function prepareRelated(entry){
     const items=Array.from(list.querySelectorAll(':checked'),box=>({...source.items[Number(box.value)]}));
     if(list.childElementCount&&!items.length){el('relatedHint').textContent=wording('เลือกรายการอย่างน้อยหนึ่งรายการ','Select at least one item');return}
     if(!confirm(wording('ใช้เอกสารนี้แทนฉบับร่างบนหน้าจอหรือไม่?','Replace the current draft?')))return;
-    const next={...newDocument(),docType:select.value,sourceId:String(entry.id),reference:source.quoteNo||'#'+entry.id,items:items.length?items:[blank()]};
-    for(const key of ['companyId','customer','customerTh','customerEn','address','recipient','contact','buyer','vendor','taxId','branch','clientSigner','customerEmail','project','poNumber','vat'])if(source[key]!==undefined)next[key]=source[key];
+    // A purchase order shares only the work items with a customer document: no prices or customer details.
+    const order=vendorForm(select.value);
+    const next=order?partyDraft(source,select.value,items):
+      {...newDocument(),docType:select.value,sourceId:String(entry.id),reference:source.quoteNo||'#'+entry.id,items:items.length?items:[blank()]};
+    if(order)next.sourceId=String(entry.id);
+    else for(const key of ['companyId','customer','customerTh','customerEn','address','recipient','contact','buyer','vendor','taxId','branch','clientSigner','customerEmail','project','poNumber','vat'])if(source[key]!==undefined)next[key]=source[key];
     if(next.docType==='workDelivery'){
       const ref=entry.kind==='tax'?'taxRef':['quotation','detail'].includes(entry.kind)?'quotationRef':null;
       if(ref)for(const item of items)if(!item[ref])item[ref]=source.quoteNo;
     }
-    if(items.length===list.childElementCount)next.discount=source.discount;
+    if(!order&&items.length===list.childElementCount)next.discount=source.discount;
     replaceDocument(next);dialog.close();closeArchive();
-    el('serverStatus').textContent=wording('สร้างฉบับร่างจาก ','Draft created from ')+next.reference;
+    el('serverStatus').textContent=wording('สร้างฉบับร่างจาก ','Draft created from ')+(source.quoteNo||'#'+entry.id);
   };
   el('relatedHint').textContent='';dialog.showModal();
 }
 el('closeRelated').onclick=()=>el('relatedDialog').close();
 
 const backupStamp='cid-boq-backup-time';
-el('manageBackup').hidden=true;
-el('manageBackup').onclick=async()=>{
-  const last=localStorage.getItem(backupStamp);
-  el('backupMessage').textContent=last?wording('ดาวน์โหลดล่าสุดบนเครื่องนี้ · ','Last download on this device · ')+new Date(last).toLocaleString():'';
+const backupDialog=el('backupDialog');
+const backupStorageInfo=el('storageInfo');
+const retryBackupStorage=localize(el('retryBackupStorage'),['ลองเชื่อมต่ออีกครั้ง','Retry connection']);
+let backupStorageRequest=null;
+
+async function loadBackupStorage(){
+  backupStorageRequest?.abort();
+  const request=new AbortController();
+  const timeout=AbortSignal.timeout(10000);
+  backupStorageRequest=request;
+  retryBackupStorage.hidden=true;
   el('exportAccount').hidden=true;
-  el('backupDialog').showModal();
+  localize(backupStorageInfo,['กำลังโหลดข้อมูลจากเครื่องกลาง…','Loading storage details from the host…']);
   try{
-    const response=await fetch('/api/storage');
-    if(!response.ok)throw Error('HTTP '+response.status);
-    const info=await response.json();
-    el('storageInfo').textContent=wording('ฐานข้อมูลที่ใช้งาน · ','Current database · ')+info.engine+' · '+info.location;
+    const info=await api('storage',undefined,AbortSignal.any([request.signal,timeout]));
+    if(request.signal.aborted||!backupDialog.open)return;
+    const storage=info.engine+' · '+info.location;
+    localize(backupStorageInfo,['ฐานข้อมูลที่ใช้งาน · '+storage,'Current database · '+storage]);
     el('exportAccount').hidden=!info.canExport;
-  }catch(error){el('storageInfo').textContent=error.message}
+  }catch(error){
+    if(request.signal.aborted||!backupDialog.open)return;
+    const status=error.status?' (HTTP '+error.status+')':'';
+    localize(backupStorageInfo,timeout.aborted
+      ?['เครื่องกลางตอบช้าเกินกำหนด กรุณาลองอีกครั้ง','The host took too long to respond. Please retry.']
+      :['โหลดข้อมูลเครื่องกลางไม่สำเร็จ'+status,'Could not load host storage details'+status]);
+    retryBackupStorage.hidden=false;
+  }finally{
+    if(backupStorageRequest===request)backupStorageRequest=null;
+  }
+}
+
+el('manageBackup').hidden=true;
+el('manageBackup').onclick=()=>{
+  if(backupDialog.open)return;
+  let last=null;
+  try{last=localStorage.getItem(backupStamp)}catch{}
+  const downloaded=last?new Date(last):null;
+  const date=downloaded&&!Number.isNaN(downloaded.getTime())?downloaded.toLocaleString():'';
+  localize(el('backupMessage'),date
+    ?['ดาวน์โหลดล่าสุดบนเครื่องนี้ · '+date,'Last download on this device · '+date]:'');
+  backupDialog.showModal();
+  loadBackupStorage();
 };
-el('closeBackup').onclick=()=>el('backupDialog').close();
+retryBackupStorage.onclick=loadBackupStorage;
+backupDialog.addEventListener('close',()=>{
+  if(!backupDialog.open)backupStorageRequest?.abort();
+});
+el('closeBackup').onclick=()=>backupDialog.close();
 async function libraryAction(path,payload){
   const response=await fetch('/api/'+path,{method:'POST',headers:documentHeaders({'Content-Type':'application/json'}),body:documentBody(payload)});
   if(!response.ok){const error=await response.json().catch(()=>({}));throw Error(error.error||'HTTP '+response.status)}
@@ -288,9 +331,10 @@ el('exportBackup').onclick=async()=>{
     const file=await libraryAction('backup',{});
     const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(file)],{type:'application/json'}));
     link.href=url;link.download='CI-D-BOQ-'+file.created.replace(/[:.]/g,'-')+'.json';link.click();
-    setTimeout(()=>URL.revokeObjectURL(url),30000);localStorage.setItem(backupStamp,file.created);
-    el('backupMessage').textContent=wording('ส่งไฟล์ไปยังรายการดาวน์โหลดแล้ว','Backup sent to Downloads');
-  }catch(error){el('backupMessage').textContent=error.message}
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    try{localStorage.setItem(backupStamp,file.created)}catch{}
+    localize(el('backupMessage'),['ส่งไฟล์ไปยังรายการดาวน์โหลดแล้ว','Backup sent to Downloads']);
+  }catch(error){localize(el('backupMessage'),error.message)}
   finally{button.disabled=false}
 };
 el('restoreBackup').onclick=async()=>{
@@ -302,9 +346,10 @@ el('restoreBackup').onclick=async()=>{
     if(payload.format!=='cid-boq-library-v1'||!Array.isArray(payload.documents)||!Array.isArray(payload.companies))throw Error(wording('รูปแบบไฟล์ไม่ถูกต้อง','Invalid backup format'));
     if(!confirm(wording('กู้รายการที่ยังไม่มีจากไฟล์นี้หรือไม่?','Restore missing entries from this file?')+'\n'+file.name+' · '+payload.documents.length+wording(' เอกสาร',' documents')))return;
     const counts=await libraryAction('restore',payload);
-    el('backupMessage').textContent=wording('กู้คืนแล้ว · ','Restored · ')+counts.documents+wording(' เอกสาร · ',' documents · ')+counts.companies+wording(' บริษัท',' companies');
+    localize(el('backupMessage'),['กู้คืนแล้ว · '+counts.documents+' เอกสาร · '+counts.companies+' บริษัท',
+      'Restored · '+counts.documents+' documents · '+counts.companies+' companies']);
     input.value='';await loadCompanies();
-  }catch(error){el('backupMessage').textContent=error.message}
+  }catch(error){localize(el('backupMessage'),error.message)}
   finally{button.disabled=false}
 };
 

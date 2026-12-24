@@ -77,6 +77,9 @@ def workbook(job, root, signature_image="", *, default_logo=None):
     kind = doc.get("docType", "quotation")
     inspection = kind == "inspection" and not internal
     delivery = kind == "workDelivery" and not internal
+    receipt = kind == "receipt"
+    order = kind == "purchaseOrder"
+    party = ("ผู้ขาย", "Vendor") if order else ("ลูกค้า", "Customer")
     company=json.loads(doc["issuerSnapshot"]) if doc.get("issuerSnapshot") else None
     config=company.get("document",{}) if company else {}
 
@@ -143,10 +146,12 @@ def workbook(job, root, signature_image="", *, default_logo=None):
         row=4
         details=job["details"] or "\n".join(
             f"{tr(th,en)} · {doc[key]}" for key,th,en in (
-              ("quoteNo","เลขที่","Number"),("date","วันที่","Date"),("customer","ลูกค้า","Customer"),
+              ("quoteNo","เลขที่","Number"),("date","วันที่","Date"),("customer",*party),
               ("address","ที่อยู่","Address"),("taxId","เลขภาษี","Tax ID"),("branch","สาขา","Branch"),
               ("recipient","ผู้ติดต่อ","Contact"),("project","โครงการ","Project"),("poNumber","ใบสั่งซื้อ","PO"),
-              ("reference","อ้างอิง","Reference")) if doc.get(key))
+              ("reference","อ้างอิง","Reference"),
+              *([("paymentMethod","ชำระโดย","Paid by")] if receipt else []),
+              *([("dueDate","กำหนดส่งสินค้า","Deliver by")] if order else [])) if doc.get(key))
         for line in details.splitlines():
             if line.strip():
                 sheet.merge_range(row,0,row,end,line,normal)
@@ -235,8 +240,13 @@ def workbook(job, root, signature_image="", *, default_logo=None):
                 else:sheet.write_number(row,end,float(value),fmt)
                 row+=1
         row+=1
-        original_footer=job["footer"] or "\n".join(doc[key] for key in ("validity","delivery","payment","note") if doc.get(key))
-        footer="\n".join(filter(None,[original_footer,config.get("terms"),config.get("bank"),config.get("footer")]))
+        # Quotation wording (validity, credit terms) never belongs on a receipt or an order.
+        keys=("note",) if receipt else ("delivery","payment","note") if order else ("validity","delivery","payment","note")
+        lines=[doc[key] for key in keys if doc.get(key)]
+        if receipt:lines.insert(0,tr("ได้รับเงินตามรายการข้างต้นแล้ว","Payment for the items above has been received."))
+        original_footer=job["footer"] or "\n".join(lines)
+        footer="\n".join(filter(None,[original_footer,None if order else config.get("terms"),
+                                      None if order or receipt else config.get("bank"),config.get("footer")]))
         for line in footer.splitlines():
             if line.strip():sheet.merge_range(row,0,row,end,line,normal);row+=1
         if detail:
@@ -292,7 +302,7 @@ def workbook(job, root, signature_image="", *, default_logo=None):
         metadata.freeze_panes(1, 2)
         metadata.write_row(0, 0, [tr("หมวด", "Section"), tr("ช่องข้อมูล", "Field"), tr("รายละเอียด", "Value")], header)
         invoice = tr("เอกสาร", "Document")
-        client = tr("ลูกค้า", "Customer")
+        client = tr(*party)
         timing = tr("เงื่อนไข", "Terms")
         entries = [
             (invoice, tr("ประเภทเอกสาร", "Document type"), job["title"]),
@@ -317,6 +327,12 @@ def workbook(job, root, signature_image="", *, default_logo=None):
             entries.extend((timing, label, doc.get(key)) for key, label in [
                 ("subject", tr("เรื่อง", "Subject")), ("buyer", tr("ผู้ขอราคา", "Requested by")),
                 ("validity", tr("ยืนราคา", "Validity")), ("delivery", tr("ส่งสินค้า", "Delivery")),
+                ("payment", tr("ชำระเงิน", "Payment"))])
+        if receipt:
+            entries.append((timing, tr("ชำระโดย", "Paid by"), doc.get("paymentMethod")))
+        if order:
+            entries.extend((timing, label, doc.get(key)) for key, label in [
+                ("dueDate", tr("กำหนดส่งสินค้า", "Deliver by")), ("delivery", tr("ส่งสินค้า", "Delivery")),
                 ("payment", tr("ชำระเงิน", "Payment"))])
         if kind == "billing":
             entries.append((timing, tr("วันครบกำหนด", "Due date"), doc.get("dueDate")))

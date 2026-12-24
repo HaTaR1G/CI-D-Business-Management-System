@@ -7,7 +7,7 @@ from . import database, auth, customers, document_settings, employees, engineeri
 from .version import VERSION
 from . import business, business_reports
 
-SCHEMA_VERSION=10
+SCHEMA_VERSION=11
 PASSWORD_MIN=9
 PASSWORD_MAX=64
 AUDIT_VISIBLE_LIMIT=500
@@ -33,6 +33,7 @@ TABLES={
  **employees.DETAIL_TABLES,
  **engineering_library.REVISION_TABLES,
  **business.TABLES,
+ **engineering_library.REMOVAL_TABLES,
 }
 DEFAULTS={"nameTh":"บริษัท ชาติชาย อินซูเลชั่น แอนด์ ดัคท์ จำกัด (สำนักงานใหญ่)","nameEn":"Chatchai Insulation & Duct Co., Ltd. (Head Office)",
  "taxId":"0000000000000","address":"",
@@ -73,7 +74,8 @@ def initialize(db):
             customers.migration(c,mysql)
             c.execute(f"INSERT INTO schema_versions VALUES ({m},{m})",(5,lifecycle.stamp()))
         for version,tables in ((6,engineering_library.TABLES),(7,employees.TABLES),(8,employees.DETAIL_TABLES),
-                               (9,engineering_library.REVISION_TABLES),(10,business.TABLES)):
+                               (9,engineering_library.REVISION_TABLES),(10,business.TABLES),
+                               (11,engineering_library.REMOVAL_TABLES)):
             for table in tables:
                 c.execute(f"SELECT 1 FROM {table} LIMIT 0")
             c.execute(f"SELECT version FROM schema_versions WHERE version={m}",(version,))
@@ -129,14 +131,15 @@ def draft_scope(user,mysql):
     if user["role"] in (identities.CEO,identities.ADMIN):
         return "WHERE COALESCE(l.state,'active')='active'",()
     marker="%s" if mysql else "?"
-    return f"WHERE d.owner={marker} AND COALESCE(l.state,'active')='active'",(user["accountKey"],)
+    return (f"WHERE d.owner={marker} AND COALESCE(l.state,'active')='active'"+lifecycle.scope(mysql,user),
+            (user["accountKey"],))
 
 
 def dashboard(cur,mysql,user):
     overview=business_reports.overview(cur,mysql,user)
     kind=pagination.field(mysql,"d.payload","docType")
     cur.execute(f"SELECT d.id,d.title,COALESCE({kind},'quotation'),COALESCE(l.state,'active'),l.reason "
-                +business_reports.VISIBLE_DOCS+" ORDER BY d.id DESC LIMIT 8")
+                +business_reports.VISIBLE_DOCS+lifecycle.scope(mysql,user)+" ORDER BY d.id DESC LIMIT 8")
     recent=[dict(id=i,title=t,kind=k,state=s,reason=r) for i,t,k,s,r in cur.fetchall()]
     condition,params=draft_scope(user,mysql)
     cur.execute(f"SELECT (SELECT COUNT(*) {DRAFT_SOURCE}{condition}),"
@@ -152,7 +155,7 @@ def get(path,db,user,page=None):
         if path=="/api/business":return business_reports.directory(c,mysql,user,page or pagination.Page(""))
         if path=="/api/alerts":return business_reports.overview(c,mysql,user,alerts=True)
         if path=="/api/find":
-            scope,params=draft_scope(user,False)
+            scope,params=draft_scope(user,mysql)
             return business_reports.find(c,mysql,user,page or pagination.Page(""),(DRAFT_SOURCE+scope,params))
         if path=="/api/employees":
             return employees.directory(c,mysql,page or pagination.Page("sort=asc"),user["role"]==identities.ADMIN)
@@ -286,6 +289,7 @@ def post(path,doc,db,user,valid,generation=""):
         if path=="/api/drafts":
             ident=doc.get("id");revision=doc.get("revision")
             if not isinstance(ident,str) or str(uuid.UUID(ident))!=ident or type(revision)!=int or not valid(doc.get("document")):raise ValueError("Invalid draft")
+            if not lifecycle.can_access(user,doc["document"].get("docType","quotation")):raise PermissionError()
             customer_id = doc["document"].get("companyId")
             if customer_id:
                 customer = customers.details(c,mysql,customer_id)

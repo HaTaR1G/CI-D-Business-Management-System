@@ -4,6 +4,7 @@
  .biz-page,.biz-grid,.biz-cut{container-type:inline-size}
  .biz-tools,.biz-tabs{display:flex;align-items:flex-end;gap:.6rem;flex-wrap:wrap}
  .biz-tools{margin:8px 0 14px}
+ .biz-report{display:flex;align-items:flex-end;gap:.6rem;flex-wrap:wrap;margin-inline-start:auto}
  .biz-tools .list-controls{margin:0;flex:1 1 24rem;min-width:0}
  .biz-tools .list-controls label:has(input){flex:1;min-width:min(100%,12rem)}
  .biz-tabs button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:700}

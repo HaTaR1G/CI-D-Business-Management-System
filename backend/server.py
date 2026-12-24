@@ -31,10 +31,10 @@ from threading import BoundedSemaphore
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer as ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from . import (auth, customers, database, document_settings, engineering, engineering_export,
-               engineering_library, excel_export, http_input, lifecycle, maintenance, management, operations, transfer, workflow)
+               engineering_library, excel_export, http_input, lifecycle, maintenance, management, operations, reports, transfer, workflow)
 
 ROOT = Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parent.parent))
 DB = Path(os.environ.get("BOQ_DB", ROOT / "data" / "boq.sqlite3"))
@@ -77,12 +77,12 @@ def asset_bytes(file):
 EXPORT_SLOTS = BoundedSemaphore(3)
 BACKUP_SLOTS = BoundedSemaphore(1)
 FIELDS = "project author date vat discount quoteNo recipient customer vendor address contact subject buyer validity delivery payment".split()
-DOC_TYPES = {"detail":"ใบเสนอราคาแบบละเอียด","quotation":"ใบเสนอราคา","billing":"ใบวางบิล","tax":"ใบกำกับภาษี","inspection":"ใบขอให้ตรวจสอบงาน","workDelivery":"ใบส่งมอบงาน"}
+DOC_TYPES = {"detail":"ใบเสนอราคาแบบละเอียด","quotation":"ใบเสนอราคา","billing":"ใบวางบิล","tax":"ใบกำกับภาษี","receipt":"ใบเสร็จรับเงิน","inspection":"ใบขอให้ตรวจสอบงาน","workDelivery":"ใบส่งมอบงาน","purchaseOrder":"ใบสั่งซื้อ"}
 EXTRA = set("docType taxId branch reference deliveryDept deliveryDetails deliveryReceiver receivedOn deliveredOn dueDate note location inspector inspectionDate outcome copyKind equipmentSpec pipeSpec poNumber clientSigner customerEmail inspectorCompany archiveId editionBase sourceId issuerSnapshot recordedBy companyId".split())
 ITEM_FIELDS = set("group name unit qty material labor sale size insulation insulationThickness jacket jacketThickness code po accepted invoice quotationRef taxRef".split())
 
 
-EXTRA.update({"customerTh","customerEn"})
+EXTRA.update({"customerTh","customerEn","paymentMethod"})
 
 
 def structural_document(doc):
@@ -115,8 +115,14 @@ def structural_document(doc):
 
 
 def valid_document(doc):
-    if not structural_document(doc) or len(doc["items"])>5000:
+    if not structural_document(doc) or len(doc["items"])>5000 or len(doc.get("paymentMethod",""))>180:
         return False
+    if doc.get("docType")=="purchaseOrder":
+        # One purchase price per line, and the counterparty is a vendor rather than a saved customer.
+        if any(doc.get(k) for k in ("companyId","customerTh","customerEn")):
+            return False
+        if any(row.get(k) not in ("","0") for row in doc["items"] for k in ("material","labor")):
+            return False
     if doc.get("docType")=="workDelivery":
         for name,maximum in (("deliveryDept",180),("deliveryReceiver",180),("deliveryDetails",4000)):
             if len(doc.get(name,""))>maximum:return False
@@ -171,9 +177,16 @@ def find_browser():
     raise RuntimeError("กรุณาติดตั้ง Microsoft Edge หรือ Google Chrome เพื่อเปิดหน้าต่างใบเสนอราคา")
 
 
+# The print page is opened from a file, so it carries its own policy: nothing may be loaded.
+PRINT_POLICY = ('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; '
+                'style-src \'unsafe-inline\'; script-src \'unsafe-inline\'">')
+
+
 @lru_cache(maxsize=1)
 def print_template():
-    html = asset_bytes(APP_TEMPLATE).decode("utf-8-sig").replace('src="/assets/company-logo.png"', 'src="data:image/png;base64,' + base64.b64encode(asset_bytes(LOGO)).decode() + '"')
+    source = asset_bytes(APP_TEMPLATE).decode("utf-8-sig")
+    source = source.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + PRINT_POLICY, 1)
+    html = source.replace('src="/assets/company-logo.png"', 'src="data:image/png;base64,' + base64.b64encode(asset_bytes(LOGO)).decode() + '"')
     html = html.split('<script src="frontend/language.js">')[0]
     for resource in ('<script src="/frontend/theme.js"></script>',
                      '<link rel="stylesheet" href="/frontend/theme.css">',
@@ -334,6 +347,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200,result)
             except PermissionError:return self.reply(403,{})
             except ValueError:return self.reply(400,{"error":"Invalid list filter"})
+        if path=="/api/report":
+            return self.report_request(user,url.query)
         if path in ("/api/system","/api/diagnostics"):
             if user["role"]!="admin":return self.reply(403,{})
             return self.reply(200,operations.status(find_browser,DB))
@@ -373,20 +388,22 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200,{"customer":customers.public(ident,*item[1:]),
                                            "documents":customers.history(cur,is_mysql,ident)})
             if path == "/api/documents":
-                try:return self.reply(200, lifecycle.document_list(cur,is_mysql,page))
+                try:return self.reply(200, lifecycle.document_list(cur,is_mysql,user,page))
                 except ValueError:return self.reply(400,{"error":"Invalid document filter"})
             state_prefix = "/api/document-state/"
             if path.startswith(state_prefix):
                 suffix = path.removeprefix(state_prefix)
                 if re.fullmatch(r"[0-9]{1,19}",suffix) and int(suffix)<2**63:
                     item = lifecycle.record(cur,is_mysql,int(suffix))
-                    if item and item["state"] in ("active","cancelled"):
+                    if (item and item["state"] in ("active","cancelled")
+                            and lifecycle.can_access(user,item["document"].get("docType","quotation"))):
                         return self.reply(200,{key:item[key] for key in ("state","reason","approvedAt")})
             prefix = "/api/documents/"
             suffix = path.removeprefix(prefix)
             if path.startswith(prefix) and re.fullmatch(r"[0-9]{1,19}",suffix) and int(suffix)<2**63:
                 item = lifecycle.record(cur,is_mysql,int(suffix))
-                if item and item["state"] in ("active","cancelled"):
+                if (item and item["state"] in ("active","cancelled")
+                        and lifecycle.can_access(user,item["document"].get("docType","quotation"))):
                     doc = item["document"]
                     if not doc.get("companyId"):
                         marker = "%s" if is_mysql else "?"
@@ -395,6 +412,25 @@ class Handler(BaseHTTPRequestHandler):
                         if customer:doc["companyId"]=customer[0]
                     return self.reply(200,doc)
         self.reply(404, {})
+
+    def report_request(self,user,query):
+        if user["role"] not in ("admin","ceo"):
+            return self.reply(403,{})
+        values=parse_qs(query,max_num_fields=4)
+        month,language=values.get("month",[""])[-1],values.get("lang",["th"])[-1]
+        if not reports.MONTH.fullmatch(month) or language not in ("th","en"):
+            return self.reply(400,{"error":"Invalid month"})
+        if not EXPORT_SLOTS.acquire(blocking=False):
+            return self.reply(503,{"error":"The server is busy. Try again shortly."})
+        try:
+            with database.cursor(DB) as (cur,mysql):
+                workflow.lock(cur,mysql)
+                management.require_current(cur,mysql,user)
+                result=reports.workbook(cur,mysql,month,language)
+                management.mark(cur,mysql,user,"export.report",month)
+        finally:
+            EXPORT_SLOTS.release()
+        return self.reply(200,result,excel_export.MIME)
 
     def post_request(self):
         if not self.local_request():
@@ -454,11 +490,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(doc,dict):return self.reply(400,{})
                 subject=doc if self.path=="/api/documents" else doc.get("document")
                 if not valid_document(subject):return self.reply(400,{})
+                if not lifecycle.can_access(user,subject.get("docType","quotation")):
+                    return self.reply(403,{"error":"Your role cannot use this document type"})
                 if subject.get("signatureMode")=="chatchay" and not user["canSign"]:
                     return self.reply(403,{"error":"Your role cannot use the company signature"})
                 if self.path in ("/api/pdf","/api/excel") and subject.get("docType")=="tax":
                     if any(not isinstance(subject.get(k),str) or not subject[k].strip() for k in ("customer","quoteNo","date","address")):
                         return self.reply(400,{"error":"Tax invoice requires number, date, customer and address"})
+                if self.path in ("/api/pdf","/api/excel") and subject.get("docType")=="receipt":
+                    if any(not isinstance(subject.get(k),str) or not subject[k].strip() for k in ("customer","quoteNo","date")):
+                        return self.reply(400,{"error":"Receipt requires number, date and customer"})
                 subject.setdefault("signatureMode","manual")
                 if self.path in ("/api/signature/preview","/api/pdf","/api/excel"):
                     with database.cursor(DB) as (cur,mysql):
@@ -582,9 +623,10 @@ class Handler(BaseHTTPRequestHandler):
                         if item["state"]!="active":raise workflow.Conflict("Saved document is no longer active")
                         saved=item["document"]
                         return self.reply(201,{"id":previous[2],"quoteNo":saved["quoteNo"],"document":saved})
+                if lifecycle.restricted_source(cur,mysql,user,doc):raise PermissionError()
                 source_draft=engineering_library.draft_for_issue(cur,mysql,user,draft_issue,doc) if draft_issue else None
                 settings=management.settings(cur)
-                customer_id=customers.resolve(cur,mysql,doc)
+                customer_id=None if doc.get("docType") in lifecycle.RESTRICTED else customers.resolve(cur,mysql,doc)
                 if customer_id:doc["companyId"]=customer_id
                 doc["recordedBy"]=user["username"]
                 result = workflow.add_document(cur,mysql,doc,DOC_TYPES,settings["prefixes"],locked=True,
@@ -611,6 +653,13 @@ class Handler(BaseHTTPRequestHandler):
     def engineering_request(self,user,body):
         try:
             if not isinstance(body,dict):raise ValueError("Invalid engineering request")
+            if self.path=="/api/engineering/library" and "action" in body:
+                with database.cursor(DB) as (cur,mysql):
+                    workflow.lock(cur,mysql)
+                    management.require_current(cur,mysql,user)
+                    if engineering_library.transition(cur,mysql,user,body):
+                        management.mark(cur,mysql,user,"engineering."+body["action"],body["id"])
+                return self.reply(200,{"ok":True})
             if self.path=="/api/engineering/library":
                 prepared=engineering_library.prepare(user,body)
                 with database.cursor(DB) as (cur,mysql):

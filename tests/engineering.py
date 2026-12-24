@@ -204,6 +204,55 @@ class GeometryTests(TestCase):
                          "holeCount":96,"pcd":1300,"slotLength":20})["holes"]),96)
 
 
+def check_removal(user,other,admin,get,post,project):
+    """Deleting hides a record everywhere, keeps its history and can be undone."""
+    def listed(page,query):
+        return [row["id"] for row in get(page,"engineering/library?size=100&"+query).json()["items"]]
+    record=post(user,"engineering/library",{**project,"name":"QA Removal"}).json()
+    ident,revisions=record["id"],"engineering/revisions/"+record["id"]
+    change=lambda page,action,revision=1:post(page,"engineering/library",{"action":action,"id":ident,"revision":revision})
+    assert change(other,"remove").status==403 and change(admin,"remove").status==403
+    assert change(user,"remove",2).status==409
+    assert post(user,"engineering/library",{"action":"purge","id":ident,"revision":1}).status==400
+    assert change(user,"remove").ok and change(user,"remove").ok
+    assert ident not in listed(user,"q=QA+Removal")
+    assert listed(user,"filter=removed&q=QA+Removal")==[ident]
+    assert ident not in listed(other,"filter=removed")
+    assert get(user,revisions).status==403
+    assert not get(user,"find?q=QA+Removal").json().get("area",{}).get("items")
+    assert post(user,"engineering/library",{**project,"name":"QA Removal","id":ident,"revision":1}).status==409
+    # The name is free again, and restoring beside its new holder numbers the old record.
+    second=post(user,"engineering/library",{**project,"name":"QA Removal"})
+    assert second.ok,second.text()
+    assert change(user,"restore").ok
+    names={row["id"]:row["name"] for row in get(user,"engineering/library?q=QA+Removal").json()["items"]}
+    assert names[ident]=="QA Removal (2)" and names[second.json()["id"]]=="QA Removal",names
+    assert [entry["revision"] for entry in get(user,revisions).json()["items"]]==[1]
+    # Administrators may delete a company template; other accounts may not.
+    shared=post(admin,"engineering/library",{**project,"name":"QA Shared","kind":"template","shared":True}).json()
+    body={"action":"remove","id":shared["id"],"revision":shared["revision"]}
+    assert post(user,"engineering/library",body).status==403
+    assert post(admin,"engineering/library",body).ok
+    assert shared["id"] not in listed(user,"q=QA+Shared")
+    assert shared["id"] not in listed(user,"filter=removed")
+    assert post(admin,"engineering/library",{**body,"action":"restore"}).ok
+    assert shared["id"] in listed(user,"q=QA+Shared")
+    user.locator("[data-view=area]").click()
+    user.locator("[data-engineering-tab=library]").click()
+    row=user.locator(".engineering-library tbody tr").filter(has_text="QA Removal (2)")
+    # tests.browser accepts confirmation dialogs on every page.
+    row.locator("button.danger-action").click()
+    row.wait_for(state="detached")
+    kind=user.locator(".engineering-library .list-controls select").first
+    kind.select_option("removed")
+    row.wait_for()
+    row.locator("button").click()
+    row.wait_for(state="detached")
+    kind.select_option("all")
+    row.wait_for()
+    print("PASS engineering delete and restore: permissions, revision, reused name, history, search and screen",flush=True)
+
+
 def exercise(user,admin,other,get,post,document):
     payload={"mode":"flange","parameters":FLANGE,"name":"QA Ring flange","reference":"CI&D-QA / 1","language":"en"}
     start=perf_counter()
@@ -254,6 +303,7 @@ def exercise(user,admin,other,get,post,document):
     assert post(user,"engineering/library",{**project,"kind":"template","shared":True}).status==403
     assert post(admin,"engineering/library",{**project,"kind":"template","shared":True}).ok
     assert get(user,"engineering/library?filter=template&q=QA+Ring+project").json()["total"]==1
+    check_removal(user,other,admin,get,post,project)
     ident=str(uuid4())
     draft={**document,"docType":"quotation","quoteNo":"","archiveId":"","sourceId":"","companyId":"","signatureMode":"manual"}
     response=post(user,"drafts",dict(id=ident,revision=0,document=draft))

@@ -7,12 +7,110 @@ from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from backend import server, database, auth, management
 from desktop import DesktopHandler
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from PIL import Image
 import openpyxl
 import win32crypt
 from tests.visual import capture, check_icons, check_text_only_row_actions, review_pages
 from tests import audit_behavior, new_features
+
+
+def check_backup_dialog(page):
+    dialog=page.locator("#backupDialog")
+    status=dialog.locator("#storageInfo")
+    retry=dialog.locator("#retryBackupStorage")
+    button=page.locator("#manageBackup")
+    page.evaluate("""() => {
+        const get=Storage.prototype.getItem, set=Storage.prototype.setItem;
+        const originalFetch=window.fetch, originalTimeout=AbortSignal.timeout;
+        const state=window.backupDialogQA={mode:'normal',pending:[],timeouts:[]};
+        Storage.prototype.getItem=function(key){
+          if(key==='cid-boq-backup-time')throw new DOMException('Unavailable','SecurityError');
+          return get.call(this,key);
+        };
+        Storage.prototype.setItem=function(key,value){
+          if(key==='cid-boq-backup-time')throw new DOMException('Unavailable','QuotaExceededError');
+          return set.call(this,key,value);
+        };
+        AbortSignal.timeout=function(ms){
+          if(state.mode!=='timeout'||ms!==10000)return originalTimeout.call(this,ms);
+          state.timeouts.push(ms);
+          return originalTimeout.call(this,100);
+        };
+        window.fetch=function(url,options){
+          if(url==='/api/storage'&&state.mode==='delay')
+            return new Promise(resolve=>state.pending.push({resolve,signal:options.signal}));
+          if(url==='/api/storage'&&state.mode==='timeout')
+            return new Promise((_,reject)=>options.signal.addEventListener('abort',
+              ()=>reject(options.signal.reason),{once:true}));
+          return originalFetch.call(this,url,options);
+        };
+        state.restore=()=>{
+          Storage.prototype.getItem=get;
+          Storage.prototype.setItem=set;
+          AbortSignal.timeout=originalTimeout;
+          window.fetch=originalFetch;
+          delete window.backupDialogQA;
+        };
+    }""")
+    try:
+        button.click()
+        expect(dialog).to_be_visible()
+        expect(status).to_contain_text("MySQL")
+        with page.expect_download() as output:
+            page.locator("#exportBackup").click()
+        backup=json.loads(output.value.path().read_text(encoding="utf-8"))
+        assert backup["format"]=="cid-boq-library-v1"
+        expect(dialog.locator("#backupMessage")).to_have_attribute("data-lang-en","Backup sent to Downloads")
+        dialog.locator("#closeBackup").click()
+
+        page.evaluate("backupDialogQA.mode='delay'")
+        button.click()
+        expect(status).to_have_attribute("data-lang-en","Loading storage details from the host…")
+        page.keyboard.press("Escape")
+        expect(dialog).not_to_be_visible()
+        page.wait_for_function("backupDialogQA.pending[0].signal.aborted")
+        button.click()
+        page.evaluate("""backupDialogQA.pending[1].resolve(new Response(JSON.stringify({
+          engine:'MySQL',location:'current',canExport:false
+        })))""")
+        expect(status).to_contain_text("current")
+        result=page.evaluate("""async () => {
+          backupDialogQA.pending[0].resolve(new Response(JSON.stringify({
+            engine:'MySQL',location:'obsolete',canExport:true
+          })));
+          await new Promise(requestAnimationFrame);
+          return document.getElementById('storageInfo').textContent;
+        }""")
+        assert "current" in result
+        expect(dialog.locator("#exportAccount")).not_to_be_visible()
+        dialog.locator("#closeBackup").click()
+
+        page.evaluate("backupDialogQA.mode='timeout'")
+        button.click()
+        expect(status).to_have_attribute("data-lang-en","The host took too long to respond. Please retry.")
+        assert page.evaluate("backupDialogQA.timeouts")==[10000]
+        expect(retry).to_be_enabled()
+        page.evaluate("backupDialogQA.mode='normal'")
+        retry.click()
+        expect(status).to_contain_text("MySQL")
+        expect(retry).not_to_be_visible()
+        dialog.locator("#closeBackup").click()
+        page.locator("#library").click()
+        expect(page.locator("#archive")).to_be_visible()
+        button.click()
+        expect(dialog).to_be_visible()
+        expect(status).to_contain_text("MySQL")
+        dialog.locator("#closeBackup").click()
+        expect(page.locator("#archive")).to_be_visible()
+        page.locator("#closeArchive").click()
+    finally:
+        page.evaluate("""() => {
+          const dialog=document.getElementById('backupDialog');
+          if(dialog.open)dialog.close();
+          backupDialogQA.restore();
+        }""")
+    print("PASS backup dialog opens and downloads with storage denied, cancels stale reads, times out and retries",flush=True)
 
 def exercise(focused=None):
     assert database.CONFIG.name=="test.json"
@@ -91,6 +189,10 @@ def exercise(focused=None):
         user=login("Office01")
         ceo=login("Chatchay")
         other=login("Office02")
+        check_backup_dialog(admin)
+        for limited in (user,ceo):
+            assert not limited.is_visible("#manageBackup")
+            assert get(limited,"storage").status==403
         if focused:
             focused(user,ceo,admin,other,get,post)
             assert not errors,errors[:4]
@@ -201,7 +303,9 @@ def exercise(focused=None):
         print("PASS case-insensitive duplicate rejection and stable user/admin identity, profile, drafts and retry after rename",flush=True)
         assert post(user,"pdf",dict(document={**doc,"docType":"tax"},language="th",orientation="portrait",internal=False)).status==400
         doc.update(address="Test Office",quoteNo="QA-12345")
-        for kind in server.DOC_TYPES:
+        # Purchase orders are manager-only and are covered by tests.accounting_documents.
+        customer_kinds=[kind for kind in server.DOC_TYPES if kind!="purchaseOrder"]
+        for kind in customer_kinds:
             for language,direction in (("th","portrait"),("en","landscape")):
                 job=dict(document={**doc,"docType":kind},language=language,orientation=direction,internal=False,title=kind,details="Test",footer="Test",issuer="Test")
                 pdf=post(user,"pdf",job)
@@ -244,7 +348,7 @@ def exercise(focused=None):
         reset_target.close()
         login("new_user",password=reset_password).close()
         assert get(admin,"audit").ok
-        for kind in server.DOC_TYPES:
+        for kind in customer_kinds:
             user.evaluate("""kind=>{
               data.docType=kind;data.address='Test Office';data.items=Array.from({length:65},(_,i)=>({...data.items[0],name:'Test '+i}));
               render();showDocument(false)
@@ -495,7 +599,9 @@ def check_account_badges(admin,get,post):
 
 def check_sidebar_pages(page,role):
     from playwright.sync_api import expect
-    editors={"quotation","detail","billing","tax","inspection","workDelivery"}
+    editors={"quotation","detail","billing","tax","receipt","inspection","workDelivery"}
+    if role in {"admin","ceo"}:
+        editors.add("purchaseOrder")
     workspace={"dashboard","customers","drafts","profile","area","projects","materials","tracking","employees"}
     if role in {"admin","ceo"}:
         workspace|={"finance","recycle"}
@@ -527,6 +633,7 @@ def check_sidebar_pages(page,role):
     if role=="admin":
         check_text_only_row_actions(page)
     page.locator('#sideNav button[data-view="quotation"]').click()
+    expect(page.locator("#docType")).to_have_value("quotation")
     print(f"PASS all {len(views)} sidebar pages for {role}, permissions, active state and desktop layout",flush=True)
 
 

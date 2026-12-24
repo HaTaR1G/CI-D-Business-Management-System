@@ -47,6 +47,15 @@ const engineeringSession={mode:'area',work:{},records:{},allowance:true};
 const engineeringMillimetres={mm:1,cm:10,m:1000,inch:25.4};
 const engineeringDraftKey=mode=>'cid-engineering-draft:'+identity.id+':'+mode;
 
+// A deleted record must not stay linked to an open design; the next save creates a new record.
+function forgetEngineeringRecord(id){
+ for(const mode of ['area','flange']){
+  if(engineeringSession.records[mode]?.id===id)delete engineeringSession.records[mode];
+  const work=engineeringSession.work[mode]||readLocalJSON(engineeringDraftKey(mode),value=>value&&value.raw);
+  if(work?.record?.id===id){work.record=null;writeLocal(engineeringDraftKey(mode),JSON.stringify(work))}
+ }
+}
+
 function engineeringNumber(parent,title,value=0){
  const field=input(parent,title,String(value),'number');field.step='any';return field;
 }
@@ -657,7 +666,7 @@ function engineeringLibrary(container,loadRecord,initialSearch=''){
  const controls=document.createElement('div'),footer=document.createElement('div');
  parent.append(controls);
  const filter=listControl(controls,['ประเภท','Type'],[['all',['ทั้งหมด','All records']],['project',['โครงการ','Projects']],
-  ['template',['แม่แบบ','Templates']],['material',['วัสดุ','Materials']]]);
+  ['template',['แม่แบบ','Templates']],['material',['วัสดุ','Materials']],['removed',['ที่ลบแล้ว','Deleted']]]);
  const rows=table(parent,[['ชื่อ','Name'],['ประเภท','Type'],['หมวดหมู่','Category'],['แก้ไขล่าสุด','Updated'],['จัดการ','Actions']]);
  const columns=rows.parentElement.tHead.rows[0].cells.length;
  parent.append(footer);
@@ -675,6 +684,17 @@ function engineeringLibrary(container,loadRecord,initialSearch=''){
    row.insertCell().textContent=item.category||'—';
    row.insertCell().textContent=businessDate(item.updated);
    const options=rowActions(row.insertCell());
+   const change=async verb=>{
+    await api('engineering/library',{action:verb,id:item.id,revision:item.revision});
+    if(verb==='remove')forgetEngineeringRecord(item.id);
+    toast(verb==='remove'?wording('ลบแล้ว กู้คืนได้จากประเภท “ที่ลบแล้ว”','Deleted. Restore it from the “Deleted” type.')
+     :wording('กู้คืนแล้ว','Restored'));
+    await reload();
+   };
+   if(filter.value==='removed'){
+    action(['กู้คืน','Restore'],()=>change('restore'),options);
+    continue;
+   }
    if(item.kind==='material'){
     action(['แก้ไขวัสดุ','Edit material'],()=>{
      const {dialog,content}=customerDialog(['วัสดุ','Material']);
@@ -690,6 +710,12 @@ function engineeringLibrary(container,loadRecord,initialSearch=''){
     if(item.owner===identity.id)action(['เปิดแก้ไข','Open and edit'],()=>loadRecord(item),options);
     if(item.owner===identity.id)action(['ประวัติรุ่น','Revision history'],()=>engineeringRevisions(item,loadRecord),options,'history');
     action(['เปิดเป็นสำเนา','Open copy'],()=>loadRecord({...item,id:undefined,revision:undefined,shared:false,name:item.name+wording(' สำเนา',' copy')}),options);
+   }
+   if(item.owner===identity.id||item.shared&&identity.role==='admin'){
+    action(['ลบ','Delete'],()=>{
+     if(confirm(wording('ลบรายการ “','Delete “')+item.name+wording('” หรือไม่? กู้คืนได้ภายหลัง','”? You can restore it later.')))
+      return change('remove');
+    },options).classList.add('danger-action');
    }
   }
  }});

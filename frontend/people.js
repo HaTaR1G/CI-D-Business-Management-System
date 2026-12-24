@@ -147,6 +147,8 @@ const activityLabels={
  'profile.update':['แก้ไขโปรไฟล์','Edit profile'],'settings.update':['บันทึกการตั้งค่า','Update settings'],
  'backup.export':['ส่งออกข้อมูลสำรอง','Export backup'],'recovery.export':['ส่งออกชุดกู้คืน','Export recovery bundle'],
  'library.restore':['กู้คืนคลังเอกสาร','Restore library'],'engineering.save':['บันทึกงานวิศวกรรม','Save engineering work'],
+ 'engineering.remove':['ลบงานวิศวกรรม','Delete engineering record'],
+ 'engineering.restore':['กู้คืนงานวิศวกรรม','Restore engineering record'],
  'export.pdf':['ส่งออก PDF','Export PDF'],'export.excel':['ส่งออก Excel','Export Excel'],
  'account.rename':['แก้ไขชื่อผู้ใช้','Rename account'],'account.role_change':['เปลี่ยนสิทธิ์ผู้ใช้','Change account role'],
  'draft.issue':['ออกเอกสารจากฉบับร่าง','Issue draft'],'recycle.empty':['ล้างถังขยะ','Empty recycle bin']

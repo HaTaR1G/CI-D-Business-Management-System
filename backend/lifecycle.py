@@ -6,7 +6,9 @@ from datetime import date, datetime, timezone
 
 from . import identities, pagination, workflow
 
-ACCOUNTING = frozenset({"billing", "tax"})
+ACCOUNTING = frozenset({"billing", "tax", "receipt"})
+# Purchase orders carry purchase prices: Administrator and CEO only, for reads and writes.
+RESTRICTED = frozenset({"purchaseOrder"})
 ACCOUNTING_PURGE_BASES = frozenset({"test", "retention_complete"})
 
 
@@ -33,6 +35,31 @@ TABLES = {
 
 def stamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def can_access(user, kind):
+    return kind not in RESTRICTED or user["role"] in (identities.ADMIN, identities.CEO)
+
+
+def scope(mysql, user, column="d.payload"):
+    """SQL condition that hides restricted document types from other roles."""
+    if all(can_access(user, kind) for kind in RESTRICTED):
+        return ""
+    names = ",".join("'"+kind+"'" for kind in sorted(RESTRICTED))
+    return f" AND COALESCE({pagination.field(mysql,column,'docType')},'quotation') NOT IN ({names})"
+
+
+def restricted_source(cur, mysql, user, document):
+    """True when a document being written points at a source this user may not read."""
+    m = "%s" if mysql else "?"
+    for key in ("archiveId", "sourceId"):
+        raw = document.get(key, "")
+        if raw and raw.isascii() and raw.isdecimal() and len(raw)<=19 and int(raw)<2**63:
+            cur.execute(f"SELECT {pagination.field(mysql,'payload','docType')} FROM documents WHERE id={m}", (int(raw),))
+            row = cur.fetchone()
+            if row and not can_access(user, row[0] or "quotation"):
+                return True
+    return False
 
 
 def register(cur, mysql, ident, creator):
@@ -74,7 +101,7 @@ def record(cur, mysql, ident):
                 approvedBy=approver, approvedAt=approved, reason=reason, changed=changed)
 
 
-def document_list(cur, mysql, page=None):
+def document_list(cur, mysql, user, page=None):
     kind = f"COALESCE({pagination.field(mysql,'d.payload','docType')},'quotation')"
     number = pagination.field(mysql,"d.payload","quoteNo")
     customer,project,issued=(pagination.field(mysql,"d.payload",key) for key in ("customer","project","date"))
@@ -82,7 +109,7 @@ def document_list(cur, mysql, page=None):
     source=(
         "FROM documents d LEFT JOIN document_lifecycle l ON l.document_id=d.id "
         "WHERE COALESCE(l.state,'active') IN ('active','cancelled')"
-    )
+    )+scope(mysql,user)
     if page is None:
         cur.execute(select+" "+source+" ORDER BY d.id DESC")
         rows,meta=cur.fetchall(),None
@@ -306,5 +333,9 @@ def transition(cur, mysql, user, body):
             raise ValueError("Invalid draft action")
         draft_action(cur,mysql,user,ident,action)
     else:
+        if type(ident) is int and 0<ident<2**63:
+            item = record(cur,mysql,ident)
+            if item and not can_access(user, item["document"].get("docType","quotation")):
+                raise PermissionError()
         document_action(cur,mysql,user,ident,action,body.get("reason"),body.get("changed"),body.get("retention"))
     return ident, f"{entity}.{action}"

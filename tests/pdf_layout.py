@@ -35,7 +35,7 @@ def exercise(user,post,fixture):
             for i in range(1,4)
         ],
     }
-    for kind in ("quotation","detail","billing","tax","inspection","workDelivery"):
+    for kind in ("quotation","detail","billing","tax","receipt","inspection","workDelivery"):
         for language,orientation in (("th","portrait"),("en","landscape")):
             case={**doc,"docType":kind}
             response=post(user,"pdf",dict(document=case,language=language,orientation=orientation,internal=False))

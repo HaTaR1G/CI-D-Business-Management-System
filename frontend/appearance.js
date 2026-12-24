@@ -81,6 +81,7 @@ let loadButtonMode;
     zoomOut:'M21 21l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0z M7 10h6',
     measure:'m3 16 13-13 5 5L8 21z M8 11l2 2m2-6 2 2m2-6 2 2',
     cube:'m12 2 9 5v10l-9 5-9-5V7z m-9 5 9 5 9-5m-9 5v10',
+    order:'M2 3h3l3 12h11l3-9H6 M9 20h.1 M18 20h.1 M13 8v4 M11 10h4',
     userAdd:'M15 20H3v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5z M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M17 9h5m-2.5-2.5v5'
   };
   const icons={logout:'exit',newDoc:'file',manageBackup:'database',library:'books',print:'grid',preview:'eye',storeDoc:'save',
@@ -193,8 +194,8 @@ let loadButtonMode;
       const url=URL.createObjectURL(new Blob([JSON.stringify(ticket)],{type:'application/json'}));
       const link=document.createElement('a');link.href=url;link.download='CI-D-BOQ.cidaccount';link.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
-      el('backupMessage').textContent=wording('นำไฟล์บัญชีไปเลือกที่หน้าเข้าสู่ระบบของเครื่องใหม่','Select this account file at first sign-in on the new PC.');
-    }catch(error){el('backupMessage').textContent=error.message}
+      localize(el('backupMessage'),['นำไฟล์บัญชีไปเลือกที่หน้าเข้าสู่ระบบของเครื่องใหม่','Select this account file at first sign-in on the new PC.']);
+    }catch(error){localize(el('backupMessage'),error.message)}
     finally{button.disabled=false}
   };
 })();

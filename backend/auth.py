@@ -13,12 +13,17 @@ else:
     import http_input
 
 ITERATIONS = 600_000
+# Failed sign-ins allowed per minute: one computer on one account, one computer in total, and one
+# account from computers that have not signed in to it since the server started.
+PAIR_LIMIT, ADDRESS_LIMIT, ACCOUNT_LIMIT = 8, 40, 30
+FAILURE_KEYS = 2000
 USER_SCHEMA = "CREATE TABLE app_users(username VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PRIMARY KEY,password_hash VARCHAR(200) NOT NULL,active BOOLEAN NOT NULL DEFAULT TRUE) ENGINE=InnoDB"
 _sessions = {}
 _failures = {}
 _pending = {}
 _lock = threading.Lock()
 _login_slots = threading.BoundedSemaphore(4)
+_known = deque(maxlen=200)  # (address,name) pairs that signed in since the server started
 
 
 def password_hash(password, salt=None):
@@ -51,14 +56,14 @@ def revoke(request):
     return entry if entry and entry[0]>time.monotonic() else None
 
 
-def reserve_attempt(key):
+def reserve_attempt(key,limit=8):
     with _lock:
         cutoff = time.monotonic()-60
         for expired in [item for item,attempts in _failures.items() if attempts[-1]<=cutoff]:
             del _failures[expired]
         attempts = _failures.get(key,())
         pending = _pending.get(key,0)
-        if sum(stamp>cutoff for stamp in attempts)+pending>=8 or (len(_failures)>=500 and key not in _failures):
+        if sum(stamp>cutoff for stamp in attempts)+pending>=limit:
             return False
         _pending[key] = pending+1
         return True
@@ -72,7 +77,10 @@ def release_attempt(key,rejected):
         else:
             del _pending[key]
         if rejected:
-            _failures.setdefault(key,deque(maxlen=8)).append(time.monotonic())
+            # A full table drops its oldest entry, so that nobody can lock everyone else out.
+            if len(_failures)>=FAILURE_KEYS and key not in _failures:
+                del _failures[min(_failures,key=lambda item:_failures[item][-1])]
+            _failures.setdefault(key,deque(maxlen=ADDRESS_LIMIT)).append(time.monotonic())
 
 
 def confirm_password(user,password):
@@ -144,13 +152,21 @@ def login(request, cursor, db, transfer):
     except (KeyError,ValueError,TypeError):
         return respond(request,400)
 
-    if not _login_slots.acquire(blocking=False):
-        return respond(request,429)
-    key = name.casefold()
+    # Failures are counted per computer, so guessing from one cannot block the same account elsewhere.
+    address=(getattr(request,"client_address",None) or ("local",))[0]
+    pair=(address,name.casefold())
+    limits=[(("address",address),ADDRESS_LIMIT),(pair,PAIR_LIMIT)]
+    if pair not in _known:
+        limits.append((("account",name.casefold()),ACCOUNT_LIMIT))
+    reserved=[]
+    rejected=False
     try:
-        if not reserve_attempt(key):
+        for key,limit in limits:
+            if not reserve_attempt(key,limit):
+                return respond(request,429)
+            reserved.append(key)
+        if not _login_slots.acquire(blocking=False):
             return respond(request,429)
-        rejected = False
         try:
             row=lookup_account(request,cursor,db,transfer,form)
             stored=row[0] if row else ""
@@ -173,12 +189,14 @@ def login(request, cursor, db, transfer):
                     del _sessions[item]
                 _sessions.pop(token(request),None)
                 _sessions[session]=(now+8*3600,row[1],stored,row[3])
-                _failures.pop(key,None)
+                _failures.pop(pair,None)
+                if pair not in _known:_known.append(pair)
             return respond(request,204,session)
         finally:
-            release_attempt(key,rejected)
+            _login_slots.release()
     finally:
-        _login_slots.release()
+        for key in reserved:
+            release_attempt(key,rejected)
 
 
 if __name__=="__main__":

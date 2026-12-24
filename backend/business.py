@@ -6,7 +6,7 @@ import json
 import re
 import uuid
 
-from . import identities, workflow
+from . import identities, lifecycle, workflow
 
 TABLES={
     "biz_projects":(
@@ -150,11 +150,12 @@ def save_record(c,mysql,user,b,op,now):
     return ident
 
 
-def link(c,mysql,b):
+def link(c,mysql,user,b):
     doc=fixed(b,"documentId",0,2**63-1,True)
     project=b.get("projectId") or None
     row=one(c,mysql,"SELECT d.id,r.customer_id FROM documents d LEFT JOIN document_lifecycle l ON l.document_id=d.id "
-            "LEFT JOIN customer_documents r ON r.document_id=d.id WHERE d.id=? AND COALESCE(l.state,'active') IN ('active','cancelled')",doc)
+            "LEFT JOIN customer_documents r ON r.document_id=d.id WHERE d.id=? AND COALESCE(l.state,'active') IN ('active','cancelled')"
+            +lifecycle.scope(mysql,user),doc)
     if not row:
         raise ValueError("Document unavailable")
     if project:
@@ -191,7 +192,7 @@ def stock(c,mysql,material,delta,now,revision=None):
 def post_entry(c,mysql,user,b,op,now):
     ident=b["requestId"]
     project=material=invoice=document=ref=None
-    qty=vat=0
+    qty=vat=0  # vat: invoice VAT, or the tax withheld from a payment
     amount=None
     due=""
     note=text(b,"note",500,op in ("cost","payment","receive"))
@@ -224,9 +225,11 @@ def post_entry(c,mysql,user,b,op,now):
                 raise workflow.Conflict("Document already billed")
     elif op=="payment":
         invoice=guid(b.get("invoiceId"))
-        row=one(c,mysql,"SELECT project_id,amount+vat-COALESCE((SELECT SUM(amount) FROM biz_entries WHERE invoice_id=i.id AND kind='payment' AND voided=0),0) "
+        if b.get("wht") not in (None,""):
+            vat=fixed(b,"wht",2,10**13)
+        row=one(c,mysql,"SELECT project_id,amount+vat-COALESCE((SELECT SUM(amount+vat) FROM biz_entries WHERE invoice_id=i.id AND kind='payment' AND voided=0),0) "
                 "FROM biz_entries i WHERE id=? AND kind='invoice' AND voided=0",invoice)
-        if not row or amount>row[1]:
+        if not row or amount+vat>row[1]:
             raise workflow.Conflict("Invoice unavailable or payment exceeds outstanding amount")
         project=row[0]
     if amount is not None and amount>10**13:
@@ -241,7 +244,7 @@ def write(c,mysql,user,b):
     op=b.get("action")
     if not isinstance(op,str) or op not in ("project","vendor","material","link","receive","issue","cost","invoice","payment","void"):
         raise ValueError("Unknown operation")
-    if not privileged(user) and (op in ("cost","invoice","payment") or {"buy","amount","vat","invoiceId"} & b.keys()):
+    if not privileged(user) and (op in ("cost","invoice","payment") or {"buy","amount","vat","wht","invoiceId"} & b.keys()):
         raise PermissionError()
     for key in ("id","projectId","customerId","materialId","vendorId","invoiceId"):
         if key in b and b[key]!="":
@@ -257,7 +260,7 @@ def write(c,mysql,user,b):
     if op in ("project","material","vendor"):
         result=save_record(c,mysql,user,b,op,now)
     elif op=="link":
-        result=link(c,mysql,b)
+        result=link(c,mysql,user,b)
     elif op=="void":
         result=guid(b.get("id"))
         row=one(c,mysql,"SELECT kind,material_id,qty,voided FROM biz_entries WHERE id=?",result)

@@ -15,7 +15,7 @@ const bizNames={
  name:['ชื่อ','Name'],code:['รหัส','Code'],unit:['หน่วย','Unit'],balance:['คงเหลือ','On hand'],minimum:['จุดสั่งซื้อ','Reorder level'],
  note:['หมายเหตุ','Note'],due:['กำหนดส่ง','Due date'],progress:['ความคืบหน้า','Progress'],lead:['ผู้รับผิดชอบ','Project lead'],
  revenue:['ยอดตั้งหนี้ก่อน VAT','Billed excl. VAT'],expense:['ต้นทุนบันทึก','Recorded cost'],profit:['กำไรขั้นต้น','Gross profit'],
- amount:['จำนวนเงิน','Amount'],ref:['เลขอ้างอิง','Reference'],qty:['จำนวน','Quantity'],actor:['ผู้บันทึก','Recorded by'],
+ amount:['จำนวนเงิน','Amount'],wht:['หัก ณ ที่จ่าย','Withholding'],ref:['เลขอ้างอิง','Reference'],qty:['จำนวน','Quantity'],actor:['ผู้บันทึก','Recorded by'],
  status:['สถานะ','Status'],type:['รายการ','Entry'],at:['วันที่บันทึก','Posted'],actions:['จัดการ','Actions'],
  contact:['ผู้ติดต่อ / โทรศัพท์','Contact / Phone'],document:['เอกสาร','Document'],date:['วันที่เอกสาร','Document date'],
 };
@@ -187,8 +187,65 @@ async function businessPage(tab,options={}){
   const preset=tab==='finance'&&options.id?{projectId:options.id,project:options.caption}:{};
   action(text,()=>businessForm(op,preset,refresh),tools,op==='cost'?'record':'add').className='primary';
  }
+ if(tab==='finance')reportControl(tools);
  await refresh();
 }
+function reportControl(tools){
+ const group=bizNode(tools,'div','biz-report');
+ const month=input(group,['เดือนของรายงาน','Report month'],bizAlerts?.today?.slice(0,7)||today.slice(0,7),'month');
+ month.required=true;
+ action(['ดาวน์โหลดรายงานบัญชี','Accounting report'],async()=>{
+  if(!month.reportValidity())return;
+  const response=await fetch('/api/report?month='+encodeURIComponent(month.value)+'&lang='+language,{signal:AbortSignal.timeout(65000)});
+  if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'HTTP '+response.status);
+  saveDownload(await response.blob(),wording('รายงานบัญชี ','Accounting report ')+month.value,'xlsx');
+ },group,'sheet');
+}
+// Managers start or extend a purchase order for the material's vendor.
+async function orderMaterial(r){
+ const shortage=Math.max(0,r.minimum-r.balance)/1000;
+ const row={...blank(),name:r.name,unit:r.unit,qty:shortage?String(shortage):'',sale:r.buy==null?'':(r.buy/100).toFixed(2)};
+ const vendor=r.vendor||'';
+ if(data.docType==='purchaseOrder'&&!data.archiveId&&data.customer===vendor){
+  const existing=data.items.filter(item=>Object.values(item).some(Boolean));
+  data.items=[...existing,row];render();save();
+ }else{
+  await autosave();
+  if(JSON.stringify(data)!==draftSaved&&data.items.some(item=>Object.values(item).some(Boolean))
+     &&!confirm(wording('ร่างปัจจุบันยังไม่ได้ซิงก์ เปิดใบสั่งซื้อใหม่หรือไม่?','The current draft is unsynced. Open a new purchase order?')))return;
+  replaceDocument({...newDocument(),docType:'purchaseOrder',recipient:'ฝ่ายขาย',customer:vendor,items:[row]});
+  defaultAuthor=true;
+ }
+ exitWorkspace();
+ el('serverStatus').textContent=wording('เพิ่มรายการในใบสั่งซื้อแล้ว กรุณาตรวจจำนวนและราคา','Added to the purchase order. Check quantity and price.');
+}
+let vendorChoices=[],vendorLoaded=0;
+function selectVendorChoice(){
+ el('vendorList').value=vendorChoices.find(vendor=>vendor.name===data.customer)?.id||'';
+}
+async function loadVendorChoices(force=false){
+ if(typeof identity==='undefined'||!identity||!businessManager())return;
+ if(!force&&Date.now()-vendorLoaded<60000){selectVendorChoice();return}
+ vendorLoaded=Date.now();
+ const list=el('vendorList'),status=el('vendorStatus');
+ try{
+  const result=await api('business?filter=vendors&size=100');
+  vendorChoices=result.items;
+  list.replaceChildren(localize(new Option('',''),['เลือกผู้ขาย','Select vendor']));
+  for(const vendor of vendorChoices)list.add(new Option(vendor.code+' · '+vendor.name,vendor.id));
+  selectVendorChoice();
+  localize(status,result.total>100?['แสดง 100 รายการแรก','First 100 shown']:result.total?'':['ยังไม่มีผู้ขายในระบบ พิมพ์ชื่อได้ในช่องด้านล่าง','No saved vendors yet. Type the name below.']);
+ }catch(error){vendorLoaded=0;localize(status,error.message)}
+}
+el('vendorList').onfocus=()=>loadVendorChoices();
+el('refreshData').addEventListener('click',()=>{if(data.docType==='purchaseOrder')loadVendorChoices(true)});
+el('vendorList').onchange=()=>{
+ const vendor=vendorChoices.find(item=>item.id===el('vendorList').value);
+ if(!vendor)return;
+ data.customer=el('customer').value=vendor.name;
+ data.contact=el('contact').value=vendor.contact;
+ save();
+};
 function drawBusinessRow(body,tab,columns,r,refresh){
  const tr=body.insertRow();tr.dataset.record=r.id;
  if(r.voided)tr.className='biz-voided';
@@ -207,6 +264,7 @@ function drawBusinessRow(body,tab,columns,r,refresh){
     for(const op of ['receive','issue'])cmd(bizNames[op],()=>businessForm(op,r,refresh),op==='receive'?'download':'upload');
     cmd(bizNames.prices,()=>businessPage('prices',{id:r.id,caption:r.name}),'history');
     cmd(['นำเข้า BOQ','Add to BOQ'],()=>materialPlan(r),'sheet');
+    if(businessManager())cmd(['สั่งซื้อ','Order'],()=>orderMaterial(r),'order');
    }
    if(tab==='tracking'){
     cmd(bizNames.link,()=>businessForm('link',r,refresh),'linkDoc');
@@ -244,8 +302,10 @@ function drawBusinessRow(body,tab,columns,r,refresh){
   else if(k==='qty')line(bizNumber(r.qty,1000)+' '+r.unit);
   else if(['balance','minimum'].includes(k))line(bizNumber(r[k],1000),k==='balance'&&r.balance<=r.minimum?'biz-warn':'');
   else if(['sell','buy','vat','profit','open','amount'].includes(k)){
-   const key=k==='open'?'outstanding':k;c.className='biz-amount';
+   const withheld=k==='vat'&&r.kind==='payment';
+   const key=k==='open'?'outstanding':withheld?'wht':k;c.className='biz-amount';
    line(bizNumber((r.finance||r)[key]));
+   if(withheld&&r.wht)bizNode(c,'small','',bizNames.wht);
   }else line(r[k]??'—');
  }
 }
@@ -358,8 +418,17 @@ function businessForm(op,r,refresh){
      number('vat',bizNames.vat,0);
     }
    }
-   const money=number('amount',op==='payment'?['ยอดรับรวม VAT','Received incl. VAT']:['จำนวนเงินก่อน VAT','Amount excl. VAT']);
-   money.min='0.01';if(op==='payment')money.max=String(r.outstanding/100);
+   const money=number('amount',op==='payment'?['เงินที่รับจริง','Cash received']:['จำนวนเงินก่อน VAT','Amount excl. VAT']);
+   money.min='0.01';
+   if(op==='payment'){
+    money.max=String(r.outstanding/100);
+    const wht=number('wht',['ภาษีหัก ณ ที่จ่าย (ถ้ามี)','Withholding tax (if any)'],'',100,false);
+    wht.max=String(r.outstanding/100);
+    wht.oninput=()=>{money.max=String(Math.max(0,r.outstanding-Math.round(Number(wht.value||0)*100))/100)};
+    hint([
+     'ยอดที่ตัดจากลูกหนี้ = เงินที่รับจริง + ภาษีที่ลูกค้าหักไว้ · 3% ของยอดก่อน VAT ทั้งใบคือ ฿ '+bizNumber(Math.round(r.amount*.03)),
+     'Settled = cash received + tax withheld by the customer · 3% of the full amount excl. VAT is ฿ '+bizNumber(Math.round(r.amount*.03))]);
+   }
   }
   field('note',bizNames.note,'',['cost','payment','receive'].includes(op),'textarea');
  }
@@ -386,6 +455,7 @@ function businessForm(op,r,refresh){
    const receipt=await api('business',{...payload,...values});
    if(!receipt.id||typeof receipt.created!=='boolean')throw Error('Unconfirmed transaction');
    retry=null;dialog.close();toast(wording('บันทึกแล้ว','Saved'));refreshBusinessAlerts(true);
+   if(op==='vendor')vendorLoaded=0;
    await refresh();
   }catch(error){
    if(!dialog.open){showError(error);return}

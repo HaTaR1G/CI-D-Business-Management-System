@@ -151,12 +151,16 @@ class NetworkHandler(server.Handler):
         super().do_POST()
 
 
+PER_ADDRESS=24  # open connections one computer may hold, so that it cannot take every worker
+
+
 class OfficeServer(server.ThreadingHTTPServer):
     daemon_threads=True
     allow_reuse_address=False
 
     def __init__(self,*args,**kwargs):
         self.workers=threading.BoundedSemaphore(48)
+        self.peers,self.peers_lock={},threading.Lock()
         super().__init__(*args,**kwargs)
 
     def server_bind(self):
@@ -180,16 +184,30 @@ class OfficeServer(server.ThreadingHTTPServer):
                 return
             super().process_request_thread(secure,address)
         finally:
-            self.workers.release()
+            self.leave(address[0])
+
+    def admit(self,host):
+        with self.peers_lock:
+            if self.peers.get(host,0)>=PER_ADDRESS or not self.workers.acquire(blocking=False):
+                return False
+            self.peers[host]=self.peers.get(host,0)+1
+            return True
+
+    def leave(self,host):
+        with self.peers_lock:
+            self.peers[host]-=1
+            if not self.peers[host]:
+                del self.peers[host]
+        self.workers.release()
 
     def process_request(self,sock,address):
-        if not self.workers.acquire(blocking=False):
+        if not self.admit(address[0]):
             self.shutdown_request(sock)
             return
         try:
             super().process_request(sock,address)
         except BaseException:
-            self.workers.release()
+            self.leave(address[0])
             raise
 
 

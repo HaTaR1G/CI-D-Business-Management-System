@@ -84,6 +84,11 @@ function invalidDocumentControl(){
   return Array.from(document.querySelectorAll('main > :is(.card,.lower) :is(input,select,textarea):invalid'))
     .find(field=>!field.closest('[hidden]'));
 }
+// Names the field that keeps the draft from syncing, which may be out of view.
+function draftProblem(field){
+  const name=field.getAttribute('aria-label')||field.labels?.[0]?.firstChild?.textContent.trim();
+  return wording('ร่างยังไม่ซิงก์ ตรวจช่อง','Draft not synced. Check')+(name?' “'+name+'”':'');
+}
 function reportDocumentError(){
   const invalid=invalidDocumentControl();
   if(!invalid)return false;
@@ -102,7 +107,7 @@ function save(){
     status.textContent=field
       ?wording('ตรวจสอบช่อง ','Review ')+field+' · '+invalid.validationMessage
       :invalid.validationMessage;
-    el('syncStatus').textContent=wording('ร่างมีข้อมูลที่ต้องแก้ก่อนซิงก์','Correct the draft before syncing');
+    el('syncStatus').textContent=draftProblem(invalid);
     return;
   }
   status.textContent=writeLocal(key,JSON.stringify(data))
@@ -148,8 +153,11 @@ function render(){
 }
 for(const id of fields)el(id).oninput=()=>{data[id]=el(id).value;validate(el(id));save()};
 el('docType').oninput=()=>{
-  const previous=data.docType;
-  data.docType=el('docType').value;
+  const previous=data.docType,next=el('docType').value;
+  if(vendorForm(previous)!==vendorForm(next)&&typeof switchParty==='function'){
+    el('docType').value=previous;switchParty(next);return;
+  }
+  data.docType=next;
   const sourceNumber=previous!==data.docType?data.quoteNo:'';
   if(previous!==data.docType && data.quoteNo){
     if(data.docType==='workDelivery'){
@@ -190,11 +198,13 @@ function escapeText(value){
 }
 function showDocument(internal=false){
   if(reportDocumentError())return;
-  if(data.docType==='tax'){
-    for(const id of ['quoteNo','date','customer','address']){
+  if(['tax','receipt'].includes(data.docType)){
+    for(const id of data.docType==='tax'?['quoteNo','date','customer','address']:['quoteNo','date','customer']){
       if(!data[id].trim()){
         const input=el(id);
-        input.setCustomValidity(wording('กรอกข้อมูลนี้ก่อนพิมพ์ใบกำกับภาษี','Complete this field before printing a tax invoice.'));
+        input.setCustomValidity(data.docType==='tax'
+          ?wording('กรอกข้อมูลนี้ก่อนพิมพ์ใบกำกับภาษี','Complete this field before printing a tax invoice.')
+          :wording('กรอกข้อมูลนี้ก่อนพิมพ์ใบเสร็จรับเงิน','Complete this field before printing a receipt.'));
         const panel=input.closest('details');if(panel)panel.open=true;
         input.reportValidity();input.setCustomValidity('');return;
       }

@@ -1,13 +1,14 @@
 """Read models shared by the dashboard, alerts and project screens."""
 from decimal import Decimal
-from . import customers, employees, pagination
+from . import customers, employees, engineering_library, lifecycle, pagination
 from .business import privileged, today, guid, execute
 
 DOCS=("FROM documents d LEFT JOIN document_lifecycle l ON l.document_id=d.id "
       "LEFT JOIN biz_links x ON x.document_id=d.id LEFT JOIN biz_projects p ON p.id=x.project_id "
       "WHERE COALESCE(l.state,'active') IN ('active','cancelled')")
 STATUS="CASE WHEN l.state='cancelled' THEN 'cancelled' WHEN l.approved_at IS NOT NULL THEN 'approved' ELSE 'pending' END"
-PAYMENTS=(" LEFT JOIN (SELECT invoice_id,SUM(amount) AS paid FROM biz_entries "
+# A payment row keeps the cash received in amount and the tax withheld by the customer in vat.
+PAYMENTS=(" LEFT JOIN (SELECT invoice_id,SUM(amount+vat) AS paid FROM biz_entries "
           "WHERE voided=0 AND kind='payment' AND invoice_id IS NOT NULL GROUP BY invoice_id) payments "
           "ON payments.invoice_id=e.id ")
 BALANCE="(e.amount+e.vat-COALESCE(payments.paid,0))"
@@ -17,7 +18,7 @@ VISIBLE_DOCS=("FROM documents d LEFT JOIN document_lifecycle l ON l.document_id=
               "WHERE COALESCE(l.state,'active') IN ('active','cancelled')")
 TOTALS=("SUM(CASE WHEN kind='invoice' THEN amount ELSE 0 END),"
         "SUM(CASE WHEN kind IN ('cost','issue') THEN amount ELSE 0 END),"
-        "SUM(CASE WHEN kind='invoice' THEN amount+vat WHEN kind='payment' THEN -amount ELSE 0 END),"
+        "SUM(CASE WHEN kind='invoice' THEN amount+vat WHEN kind='payment' THEN -(amount+vat) ELSE 0 END),"
         "SUM(CASE WHEN kind='issue' AND amount IS NULL THEN 1 ELSE 0 END)")
 
 
@@ -33,7 +34,8 @@ def overview(c,mysql,user,alerts=False):
             "(SELECT COUNT(*) FROM biz_materials WHERE balance<=minimum) FROM biz_projects WHERE progress<100",(day,))
     active,late,low=c.fetchone()
     c.execute("SELECT COUNT(*),COUNT(CASE WHEN l.state='cancelled' THEN 1 END),"
-              "COUNT(CASE WHEN l.state='active' AND l.approved_at IS NOT NULL THEN 1 END) "+VISIBLE_DOCS)
+              "COUNT(CASE WHEN l.state='active' AND l.approved_at IS NOT NULL THEN 1 END) "
+              +VISIBLE_DOCS+lifecycle.scope(mysql,user))
     total,cancelled,approved=c.fetchone()
     pending=total-cancelled-approved
     result=dict(active=active,late=late,low=low,pending=pending,today=day)
@@ -59,8 +61,10 @@ def directory(c,mysql,user,page):
         name=pagination.field(mysql,"c.payload","customer")
         columns=dict(id="p.id",code="p.code",name="p.name",customerId="p.customer_id",customer=name,
                      lead="p.lead_name",due="p.due",progress="p.progress",note="p.note",revision="p.revision",
-                     docs="(SELECT COUNT(*) FROM biz_links x LEFT JOIN document_lifecycle l ON l.document_id=x.document_id "
-                          "WHERE x.project_id=p.id AND COALESCE(l.state,'active') IN ('active','cancelled'))")
+                     docs="(SELECT COUNT(*) FROM biz_links x JOIN documents d ON d.id=x.document_id "
+                          "LEFT JOIN document_lifecycle l ON l.document_id=x.document_id "
+                          "WHERE x.project_id=p.id AND COALESCE(l.state,'active') IN ('active','cancelled')"
+                          +lifecycle.scope(mysql,user)+")")
         source=("FROM biz_projects p LEFT JOIN customer_accounts a ON a.id=p.customer_id "
                 "LEFT JOIN companies c ON c.name=a.company_key WHERE 1=1")
         if state in ("active","late"):
@@ -103,7 +107,7 @@ def directory(c,mysql,user,page):
         columns=dict(id="d.id",title="d.title",status=STATUS,projectId="p.id",project="p.name",
                      revision="COALESCE(x.revision,0)",approved="l.approved_at",
                      number=pagination.field(mysql,"d.payload","quoteNo"),issued=pagination.field(mysql,"d.payload","date"))
-        source=DOCS
+        source=DOCS+lifecycle.scope(mysql,user)
         if state in ("pending","approved","cancelled"):
             source+=" AND "+STATUS+"="+marker
             args=(state,)
@@ -123,7 +127,9 @@ def directory(c,mysql,user,page):
             if not admin:
                 raise PermissionError()
             source=LEDGER+PAYMENTS+"WHERE e.kind<>'receive'"
-            columns.update(amount="e.amount",vat="e.vat",due="e.due",reference="COALESCE(e.ref_code,i.ref_code)",
+            columns.update(amount="e.amount",vat="CASE WHEN e.kind<>'payment' THEN e.vat END",
+                           wht="CASE WHEN e.kind='payment' THEN e.vat END",
+                           due="e.due",reference="COALESCE(e.ref_code,i.ref_code)",
                            documentId="e.document_id",outstanding="CASE WHEN e.kind='invoice' AND e.voided=0 THEN "+BALANCE+" END")
             if state in ("open","overdue"):
                 source+=" AND e.kind='invoice' AND e.voided=0 AND "+BALANCE+">0"
@@ -170,11 +176,11 @@ def find(c,mysql,user,page,drafts):
         rows=c.fetchall()
         if rows:
             results[kind]=rows
-    match("tracking",("d.id","d.title"),DOCS,search=("d.title","CAST(d.id AS CHAR)",pagination.field(mysql,"d.payload","quoteNo")))
+    match("tracking",("d.id","d.title"),DOCS+lifecycle.scope(mysql,user),search=("d.title","CAST(d.id AS CHAR)",pagination.field(mysql,"d.payload","quoteNo")))
     customer=pagination.field(mysql,"c.payload","customer")
     match("customers",("a.id",customer),customers.DIRECTORY_SOURCE,search=(customer,*[pagination.field(mysql,"c.payload",k) for k in ("branch","taxId","vendor","contact")]))
     match("employees",("e.code","e.name"),employees.JOIN+" WHERE COALESCE(d.archived,0)=0",search=("e.code","e.name","e.department","d.position_name"))
-    match("area",("name","category"),"FROM engineering_library WHERE (owner_id=? OR shared=1)",(user["id"],))
+    match("area",("name","category"),f"FROM engineering_library WHERE (owner_id=? OR shared=1) AND {engineering_library.PRESENT}",(user["id"],))
     source,params=drafts
     match("drafts",("d.id",*[pagination.field(mysql,"d.payload",k) for k in ("project","customer","quoteNo")]),source,params)
     for key in ("projects","materials","vendors"):

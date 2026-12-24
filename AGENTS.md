@@ -27,8 +27,12 @@
 - ทดสอบการเงินรายโครงการ การส่งซ้ำเมื่อไม่ได้รับคำตอบ และการเบิกพร้อมกันด้วย `python -m tests.enterprise <backup.cidsql>` ใช้ `python -m tests.dashboard_load <backup.cidsql>` เพื่อวัดเวลารายงานบนสำเนาเท่านั้น ห้ามเติมข้อมูลทดสอบในฐานจริง
 - เมื่อแก้ระบบสำรองให้ทดสอบกรณีกุญแจหายพร้อมสถานะเสียด้วย `python -m tests.backup_health <backup.cidsql>` และทดสอบกู้ตารางธุรกิจด้วย `python -m tests.business_restore <backup.cidsql>`
 
-- ตั้งแต่ v5.0.0 ใช้ schema 10 ตาม `backend/business.py` และ `database/migrate.py` อ่านผ่าน `backend/business_reports.py` เขียนในธุรกรรมที่ใช้ `workflow.lock`, `require_current`, รหัสคำขอสำหรับการส่งซ้ำ และ `management.mark`
+- ตั้งแต่ v7.0.0 ใช้ schema 11 การลบงานวิศวกรรมเป็นการซ่อนใน `engineering_removed` คงประวัติรุ่นไว้ ทุกเส้นทางที่อ่าน `engineering_library` ให้กรองด้วย `engineering_library.PRESENT`
+- จำกัดการล็อกอินผิดใน `backend/auth.py` แยกตามเครื่องและบัญชี ห้ามกลับไปนับตามชื่อบัญชีอย่างเดียว ทดสอบด้วย `tests.audit_behavior.SignInLimitTests`
+- ตั้งแต่ v5.0.0 ใช้ตารางธุรกิจตาม `backend/business.py` และ `database/migrate.py` อ่านผ่าน `backend/business_reports.py` เขียนในธุรกรรมที่ใช้ `workflow.lock`, `require_current`, รหัสคำขอสำหรับการส่งซ้ำ และ `management.mark`
 - ทุกบทบาทจัดการโครงการ ผู้ขาย และสต็อกได้ จำกัดราคาซื้อ การเงิน กำไร และการอนุมัติไว้ที่ Administrator และ CEO ทั้งการอ่านและเขียน ห้ามส่งข้อมูลการเงินให้ Standard ผ่านรายงานหรือ API ค้นหา
+- ใบสั่งซื้อ (`purchaseOrder`) มีราคาซื้อ ให้ตรวจผ่าน `lifecycle.can_access` และ `lifecycle.scope` ทุกเส้นทางที่อ่านหรือเขียนเอกสาร ร่าง การค้นหา และจำนวนนับ ห้ามผูกกับทะเบียนลูกค้าหรือโครงการ ใบเสร็จ (`receipt`) เป็นเอกสารบัญชีตาม `lifecycle.ACCOUNTING`
+- รายการรับชำระ (`kind='payment'`) ใช้คอลัมน์ `vat` เก็บภาษีหัก ณ ที่จ่าย ยอดค้างและยอดรวมต้องหัก `amount+vat` รายงานรายเดือนอยู่ใน `backend/reports.py` ทดสอบรุ่นนี้ด้วย `python -m tests.accounting_documents <backup.cidsql>` บนสำเนาแยก
 - ค่าการเงินเก็บเป็นสตางค์ จำนวนสต็อกเก็บเป็นหนึ่งในพันหน่วย ล็อกต้นทุน ณ วันเบิก ย้อนรายการโดยคงบันทึกเดิม ทดสอบด้วย `python -m tests.enterprise <สำเนาก่อนเริ่มใช้ v5.cidsql>` และชุด Regression บนฐานแยก ตรวจเอกสารต้นฉบับกับข้อมูลหลัง Migration ด้วย
 
 - สำรองซอร์สและฐานข้อมูลก่อนแก้ Migration ใช้ฐานสำเนาที่พอร์ตแยกตรวจแถวเดิมและการรันซ้ำ การแก้ Production ต้องได้รับอนุญาต

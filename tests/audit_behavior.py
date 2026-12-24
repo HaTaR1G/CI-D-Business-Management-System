@@ -375,3 +375,64 @@ def issuer_history(admin,user,get,post,template):
     finally:
         assert post(admin,"settings",previous).ok
     print("PASS authoritative issuer snapshot for new documents and preserved issuer for revisions",flush=True)
+
+
+class SignInLimitTests(TestCase):
+    def attempt(self,address,name,password="wrong-password",verifier=""):
+        body=json.dumps({"username":name,"password":password}).encode()
+        headers=Message()
+        headers["Content-Type"],headers["Content-Length"]="application/json",str(len(body))
+        answered=[]
+        request=SimpleNamespace(headers=headers,rfile=BytesIO(body),client_address=(address,50000),
+            server=SimpleNamespace(hosted=True),send_response=answered.append,
+            send_header=lambda *values:None,end_headers=lambda:None)
+        row=(verifier,"synthetic-id",name,0) if verifier else None
+        with patch.object(auth,"lookup_account",return_value=row), patch.object(management,"mark"):
+            auth.login(request,lambda db:closing_cursor(),None,None)
+        return answered[0]
+
+    def reset(self):
+        for store in (auth._failures,auth._pending,auth._sessions,auth._known):
+            store.clear()
+
+    def setUp(self):
+        self.reset()
+        self.addCleanup(self.reset)
+        patcher=patch.object(auth,"ITERATIONS",1)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_guessing_from_one_computer_does_not_lock_the_account_elsewhere(self):
+        verifier=auth.password_hash("correct-password")
+        self.assertEqual(self.attempt("192.0.2.9","Office01","correct-password",verifier),204)
+        self.assertEqual([self.attempt("192.0.2.66","Office01") for _ in range(9)],[401]*8+[429])
+        self.assertEqual(self.attempt("192.0.2.9","Office01","correct-password",verifier),204)
+        self.assertEqual(self.attempt("192.0.2.10","Office01","correct-password",verifier),204)
+
+    def test_one_computer_and_many_computers_are_both_limited(self):
+        self.assertEqual([self.attempt("192.0.2.66",f"user{n}") for n in range(41)],[401]*40+[429])
+        verifier=auth.password_hash("correct-password")
+        self.assertEqual(self.attempt("192.0.2.9","Office01","correct-password",verifier),204)
+        results=[self.attempt(f"192.0.2.{100+n}","Office01") for n in range(31)]
+        self.assertEqual(results,[401]*30+[429])
+        # The computer that signed in before is not blocked by the others.
+        self.assertEqual(self.attempt("192.0.2.9","Office01","correct-password",verifier),204)
+
+    def test_a_full_failure_table_never_refuses_a_new_computer(self):
+        with patch.object(auth,"FAILURE_KEYS",4):
+            self.assertEqual([self.attempt(f"192.0.2.{n}","Office01") for n in range(1,10)],[401]*9)
+            self.assertLessEqual(len(auth._failures),4)
+
+    def test_one_computer_cannot_take_every_connection(self):
+        host=network.OfficeServer(("127.0.0.1",0),None,bind_and_activate=False)
+        self.addCleanup(host.server_close)
+        admitted=[host.admit("192.0.2.66") for _ in range(network.PER_ADDRESS+5)]
+        self.assertEqual(sum(admitted),network.PER_ADDRESS)
+        self.assertTrue(host.admit("192.0.2.9"))
+        host.leave("192.0.2.66")
+        self.assertTrue(host.admit("192.0.2.66"))
+
+
+@contextmanager
+def closing_cursor():
+    yield None,False
