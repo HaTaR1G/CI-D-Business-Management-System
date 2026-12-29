@@ -80,7 +80,7 @@ function archiveActions(entry){
   dialog.append(heading,context,options);
   const option=(text,fn)=>action(text,()=>{dialog.close();return fn()},options);
   option(['ประวัติ','History'],()=>showHistory(entry));
- option(['ติดตามและผูกโครงการ','Track and link project'],()=>businessPage('tracking',{q:entry.number||String(entry.id)})).dataset.buttonIcon='linkDoc';
+ option(['ติดตามและผูกโครงการ','Track and link project'],()=>businessPage('tracking',{q:entry.number||String(entry.id)})).dataset.buttonIcon='tracking';
   const run=async command=>{
     if(!await manageDocument({...entry,entity:'document'},command))return;
     if(String(entry.id)===data.archiveId){
@@ -152,7 +152,7 @@ function archiveDownloads(entry){
   action(accounting?['PDF ตามข้อมูลที่ออกไว้','PDF from the issued record']:'PDF',
     ()=>archiveOutput(entry,'pdf'),items,'pdf');
   action('Excel',()=>archiveOutput(entry,'xlsx'),items,'sheet');
-  if(accounting)action(['PDF ตามการตั้งค่าปัจจุบัน','PDF with current settings'],()=>archiveOutput(entry,'pdf','current'),items,'edit');
+  if(accounting)action(['PDF ตามการตั้งค่าปัจจุบัน','PDF with current settings'],()=>archiveOutput(entry,'pdf','current'),items,'pdfCurrent');
   else action(['PDF ตามข้อมูลที่ออกไว้','PDF from the issued record'],()=>archiveOutput(entry,'pdf','original'),items);
 }
 function paintArchiveTypes(){

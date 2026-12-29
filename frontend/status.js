@@ -70,7 +70,7 @@ const appAlerts=(()=>{
    if(item.tab)row.dataset.notice=item.key;
    if(item.tab)action(['ดูรายการ','View items'],()=>{
     feed.closest('dialog').close();return businessPage(item.tab,{state:item.key});
-   },row,'record');
+   },row,'eye');
    feed.append(row);
    if(focus&&focus===item.key)row.querySelector('button')?.focus({preventScroll:true});
   }

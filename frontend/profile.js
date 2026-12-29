@@ -4,6 +4,8 @@ function toast(message,kind='info'){
  const box=el('notice');
  box.textContent=message;
  box.dataset.kind=kind;
+ // A message that replaces one still on screen has to move again, or it goes unnoticed.
+ if(!box.hidden){box.hidden=true;box.getBoundingClientRect()}
  box.hidden=false;
  clearTimeout(toastTimer);
  toastTimer=setTimeout(()=>box.hidden=true,4500);

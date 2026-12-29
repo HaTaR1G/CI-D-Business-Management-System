@@ -144,7 +144,7 @@ async function businessPage(tab,options={}){
  }
  if(options.caption){
   bizNode(top,'strong','',options.caption);
-  action(['แสดงทั้งหมด','Show all'],()=>businessPage(nav),top,'back');
+  action(['แสดงทั้งหมด','Show all'],()=>businessPage(nav),top,'showAll');
  }
  if(tab==='prices')bizNode(top,'b','',bizNames.prices);
  const summary=bizNode(view,'div','biz-totals');
@@ -185,7 +185,7 @@ async function businessPage(tab,options={}){
  for(const op of ({projects:['project'],vendors:['vendor'],materials:['material'],finance:['invoice','cost']}[tab]||[])){
   const text=['project','vendor','material'].includes(op)?['เพิ่ม'+bizNames[op][0],'Add '+bizNames[op][1]]:bizNames[op];
   const preset=tab==='finance'&&options.id?{projectId:options.id,project:options.caption}:{};
-  action(text,()=>businessForm(op,preset,refresh),tools,op==='cost'?'record':'add').className='primary';
+  action(text,()=>businessForm(op,preset,refresh),tools,op==='cost'?'cost':'add').className='primary';
  }
  if(tab==='finance')reportControl(tools);
  await refresh();
@@ -257,13 +257,13 @@ function drawBusinessRow(body,tab,columns,r,refresh){
    const cmd=(name,fn,icon)=>action(name,fn,group,icon);
    if(['projects','materials','vendors'].includes(tab))cmd(['แก้ไข','Edit'],()=>businessForm(tab.slice(0,-1),r,refresh),'edit');
    if(tab==='projects'){
-    cmd(bizNames.tracking,()=>businessPage('tracking',{id:r.id,caption:r.name}),'linkDoc');
-    if(r.finance)cmd(bizNames.finance,()=>businessPage('finance',{id:r.id,caption:r.name}),'record');
+    cmd(bizNames.tracking,()=>businessPage('tracking',{id:r.id,caption:r.name}),'tracking');
+    if(r.finance)cmd(bizNames.finance,()=>businessPage('finance',{id:r.id,caption:r.name}),'finance');
    }
    if(tab==='materials'){
     for(const op of ['receive','issue'])cmd(bizNames[op],()=>businessForm(op,r,refresh),op==='receive'?'download':'upload');
     cmd(bizNames.prices,()=>businessPage('prices',{id:r.id,caption:r.name}),'history');
-    cmd(['นำเข้า BOQ','Add to BOQ'],()=>materialPlan(r),'sheet');
+    cmd(['นำเข้า BOQ','Add to BOQ'],()=>materialPlan(r),'follow');
     if(businessManager())cmd(['สั่งซื้อ','Order'],()=>orderMaterial(r),'order');
    }
    if(tab==='tracking'){
@@ -273,7 +273,7 @@ function drawBusinessRow(body,tab,columns,r,refresh){
      if(await manageDocument({...r,entity:'document'},'approve'))await refresh();
     },'check');
    }
-   if(!r.voided&&r.kind==='invoice'&&r.outstanding>0)cmd(bizNames.payment,()=>businessForm('payment',r,refresh),'record');
+   if(!r.voided&&r.kind==='invoice'&&r.outstanding>0)cmd(bizNames.payment,()=>businessForm('payment',r,refresh),'payment');
    if(r.kind&&!r.voided&&(tab==='movements'||(tab==='finance'&&r.kind!=='issue')))
     cmd(bizNames.void,()=>businessForm('void',r,refresh),'undo').classList.add('danger-action');
    continue;
@@ -492,7 +492,7 @@ function materialPlan(r,quantity=1){
  const send=action(['นำเข้า BOQ','Add to BOQ'],async()=>{
   if(!qty.reportValidity())return;
   if(await sendEngineeringRows([{name:r.name,unit:r.unit,net:Number(qty.value),price:(r.sell/100).toFixed(2)}],false))dialog.close();
- },tools,'sheet');
+ },tools,'follow');
  const issue=action(bizNames.issue,()=>{
   if(!qty.reportValidity())return;
   dialog.close();businessForm('issue',{...r,suggested:qty.value},async()=>{if(el('workspaceContent').dataset.tab==='materials')await businessPage('materials')});
@@ -523,7 +523,7 @@ function estimateFromDesign(result){
   const qty=key==='area'?result.required:result.totalWeight;
   if(!(qty>0)){localize(msg,['กรุณาตรวจขนาดและความหนาวัสดุ','Check dimensions and material thickness']);return}
   dialog.close();materialPlan(row,Math.ceil(qty*1000)/1000);
- },content,'material');
+ },content,'estimate');
 }
 // All dimensions are counted in hundredths of a millimetre. Each separated piece consumes one cut.
 function linearPlan(stock,kerf,lines){
@@ -584,7 +584,7 @@ function cutPlanner(content){
    for(const n of bar.items){const piece=bizNode(diagram,'i');piece.style.width=n*100/size+'%'}
    row.insertCell().textContent=bar.left/100;
   }
-  action(['ส่งจำนวนเส้นไป BOQ','Add bars to BOQ'],()=>sendEngineeringRows([{name:wording('วัสดุยาว ','Stock length ')+size/100+' mm',net:bars.length,unit:wording('เส้น','bar')}],false),results,'sheet').className='primary';
+  action(['ส่งจำนวนเส้นไป BOQ','Add bars to BOQ'],()=>sendEngineeringRows([{name:wording('วัสดุยาว ','Stock length ')+size/100+' mm',net:bars.length,unit:wording('เส้น','bar')}],false),results,'follow').className='primary';
  };
  form.oninput=draw;draw();
 }

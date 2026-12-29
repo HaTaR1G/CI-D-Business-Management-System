@@ -89,6 +89,12 @@ def relay(request):
         headers["Idempotency-Key"]=request.headers["Idempotency-Key"]
     if request.headers.get("X-CID-Document-Generation"):
         headers["X-CID-Document-Generation"]=request.headers["X-CID-Document-Generation"]
+    if request.command=="GET" and not request.path.startswith("/api/"):
+        # Let the host answer "not changed" or send program files compressed.
+        if request.headers.get("If-None-Match"):
+            headers["If-None-Match"]=request.headers["If-None-Match"]
+        if "gzip" in request.headers.get("Accept-Encoding",""):
+            headers["Accept-Encoding"]="gzip"
     if request.command=="POST":
         limit=100_000_000 if request.path=="/api/restore" else 2_000_000
         try:
@@ -125,10 +131,12 @@ def relay(request):
         with closing(response):
             request.send_response(response.status)
             request.send_header("Content-Type",response.getheader("Content-Type","application/json"))
-            if response.length is not None:
+            if response.length is not None and response.status!=304:
                 request.send_header("Content-Length",str(response.length))
             request.send_header("Connection","close")
-            request.send_header("Cache-Control","no-store")
+            request.send_header("Cache-Control","no-cache" if response.getheader("Cache-Control")=="no-cache" else "no-store")
+            for name in ("ETag","Vary","Content-Encoding"):
+                if response.getheader(name):request.send_header(name,response.getheader(name))
             request.send_header("Referrer-Policy","no-referrer")
             policy=response.getheader("Content-Security-Policy")
             if policy:request.send_header("Content-Security-Policy",policy)

@@ -9,7 +9,7 @@
   --shadow:0 1px 2px #27221706,0 5px 20px #27221708;--overlay-shadow:0 24px 72px #241d1936;
   --topbar-height:78px;--sidebar-width:232px;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;
   --ui-font:"Leelawadee UI","Segoe UI",Tahoma,sans-serif;
-  --moon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' d='M20.5 16.4A8.8 8.8 0 0 1 7.6 3.5a9 9 0 1 0 12.9 12.9Z'/%3E%3C/svg%3E");
+  --moon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z'/%3E%3C/svg%3E");
   --sun:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' d='M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19m0-14-1.4 1.4M6.4 17.6 5 19m11-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'/%3E%3C/svg%3E");
  }
  :root[data-theme=dark]{
@@ -53,7 +53,7 @@
  header.app-topbar>.actions>button{background:var(--surface);color:var(--ink);border-color:var(--edge)}
  header.app-topbar>.actions>#newDoc{background:var(--accent-soft);color:var(--accent);border-color:var(--edge)}
  header.app-topbar>.actions>button:hover{background:var(--accent-soft);color:var(--accent)}
- #themeToggle{display:inline-grid;place-items:center;width:38px;padding:0;flex:none}
+ #themeToggle{display:inline-grid;place-items:center;width:42px;padding:0;flex:none}
  #themeToggle::before{content:"";width:19px;height:19px;background:currentColor;mask:var(--moon) center/contain no-repeat}
  #themeToggle[data-icon=sun]::before{mask-image:var(--sun)}
  #sideNav{top:var(--header-offset,var(--topbar-height));width:var(--sidebar-width);border-color:var(--edge);background:var(--surface);padding:var(--space-4) var(--space-3)}
@@ -214,3 +214,13 @@
   *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
  }
 }
+/* Icons are painted with a background colour, which Windows contrast themes would otherwise replace with the page colour. */
+@media screen and (forced-colors:active){
+ button[data-symbol]::before,#themeToggle::before,.button-mode .mode-icon,.login-card form button.primary::before,
+ #sideNav [aria-current=page]::after{forced-color-adjust:none}
+ /* Opting out keeps the app's own ink, so name the system colour: the icons follow currentColor. */
+ button[data-symbol]::before,#themeToggle::before,.button-mode .mode-icon,.login-card form button.primary::before{color:ButtonText}
+ button[data-symbol]:disabled::before{color:GrayText}
+ #sideNav [aria-current=page]::after{background:Highlight}
+}
+@media screen{summary{min-height:24px}}

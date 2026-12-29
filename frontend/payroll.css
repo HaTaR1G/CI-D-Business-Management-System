@@ -8,10 +8,20 @@
   :is([data-page="payroll"], .payroll-dialog) [data-attendance="paid_leave"] { --tone: var(--accent); --tone-bg: var(--accent-soft); }
 
   /* Month bar and summary */
-  .payroll-toolbar, .payroll-month, .payroll-daybar { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
-  .payroll-toolbar { justify-content: space-between; margin-bottom: var(--space-4); }
-  .payroll-month label, .payroll-daybar label { display: grid; gap: .25rem; margin: 0; }
-  :is(.payroll-month, .payroll-daybar) button { min-height: 40px; }
+  .payroll-toolbar, .payroll-month, .payroll-actions, .payroll-daybar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+  }
+  .payroll-toolbar { justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+  .payroll-month label, .payroll-daybar label { position: relative; display: grid; margin: 0; }
+  /* The value in each field names it; the label stays for screen readers. */
+  .payroll-month label > span, .payroll-daybar label > span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  :is(.payroll-month, .payroll-daybar) :is(button, input), .payroll-actions button {
+    height: 40px; min-height: 40px; margin: 0;
+  }
+  .payroll-month input { width: 12.5rem; }
+  body[data-button-mode] .payroll-actions button { min-width: 11.5rem; }
   body[data-button-mode] :is(.payroll-month, .payroll-daybar) button.payroll-step[data-symbol] {
     width: 40px; padding: 0; font-size: 0;
   }
@@ -28,11 +38,11 @@
   }
   .payroll-period { margin: 0 0 var(--space-3); font-size: 1.05rem; }
   .payroll-stats {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    display: flex; flex-wrap: wrap; container: payroll-stats / inline-size;
     gap: var(--space-3); margin-bottom: var(--space-3);
   }
   .payroll-stats > div {
-    display: grid; align-content: start; gap: .15rem; padding: .85rem 1rem; min-width: 0;
+    display: grid; flex: 1 1 9rem; align-content: start; gap: .15rem; padding: .85rem 1rem; min-width: 0;
     border: 1px solid var(--edge); border-radius: var(--radius); background: var(--subtle);
   }
   .payroll-stats span, .payroll-stats small { color: var(--muted); font-size: .84rem; }
@@ -40,6 +50,17 @@
   .payroll-stats .payroll-money strong { color: var(--accent); }
   [data-page="payroll"] .payroll-warn, .payroll-dialog .payroll-warn { color: var(--warning); }
   [data-page="payroll"] .payroll-pending { color: var(--muted); font-weight: 400; }
+
+  /* Cards that no longer fit on one line break evenly: three and two, or two and two. */
+  @container payroll-stats (max-width: 52rem) {
+    .payroll-stats > div { flex-basis: 45%; }
+    .payroll-stats > div:first-child:nth-last-child(odd),
+    .payroll-stats > div:first-child:nth-last-child(odd) ~ div { flex-basis: 30%; }
+  }
+
+  /* Search and ordering span the same width as the table below. */
+  [data-page="payroll"] .list-controls { display: grid; grid-template-columns: minmax(0, 1fr) 11rem 9rem; gap: var(--space-3); }
+  [data-page="payroll"] .list-controls :is(input, select) { width: 100%; height: 40px; min-height: 40px; }
 
   /* Month list */
   [data-page="payroll"] .table-scroll th, [data-page="payroll"] .table-scroll td { vertical-align: middle; }
@@ -54,16 +75,22 @@
   .payroll-strip i[data-attendance="half"] { background: linear-gradient(to top, var(--tone) 50%, var(--edge) 50%); }
 
   /* Dialogs */
-  .customer-dialog.payroll-dialog { width: min(64rem, calc(100% - 1.5rem)); }
+  /* The shared dialog stops at 680px, too narrow for a calendar beside the rates. */
+  .customer-dialog.payroll-dialog { width: min(54rem, calc(100% - 1.5rem)); max-width: calc(100% - 1.5rem); }
   .payroll-dialog .customer-dialog-content { padding-bottom: 0; }
   .payroll-form { display: block; }
   .payroll-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
   .payroll-layout[data-wages] { grid-template-columns: minmax(0, 1fr) 17rem; }
-  .payroll-main { min-width: 0; }
+  .payroll-main { min-width: 0; container: payroll-main / inline-size; }
   .payroll-palette, .payroll-rates {
     min-width: 0; margin: 0 0 .6rem; border: 1px solid var(--edge); border-radius: 12px; padding: .6rem .75rem .75rem;
   }
-  .payroll-palette { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .payroll-palette { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+  .payroll-palette .payroll-chip { display: flex; }
+  .payroll-palette .payroll-chip span { flex: 1; }
+  @container payroll-main (min-width: 26rem) {
+    .payroll-palette { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
   .payroll-rates { display: grid; gap: .65rem; }
   .payroll-rates label { display: grid; gap: .3rem; margin: 0; min-width: 0; }
   .payroll-rates label[hidden] { display: none; }
@@ -92,7 +119,11 @@
   .payroll-chip[data-attendance=""] input:checked + span { border-color: var(--muted); box-shadow: inset 0 0 0 1px var(--muted); }
   .payroll-chip input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-  .payroll-quick { margin-block: .6rem; }
+  .payroll-dialog .payroll-quick {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: .5rem; margin-block: .6rem;
+  }
+  .payroll-dialog .payroll-quick button { justify-self: stretch; min-height: 42px; margin: 0; white-space: normal; }
   .payroll-main > p { margin: .4rem 0; }
 
   /* Calendar */
@@ -129,6 +160,16 @@
   .payroll-who { flex: 1 1 11rem; min-width: 0; overflow-wrap: anywhere; }
   .payroll-who .payroll-code { display: block; color: var(--muted); font-size: .82rem; }
   .payroll-choices { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .payroll-choices .payroll-chip span { min-width: 4.6rem; }
+
+  /* Print and export */
+  .customer-dialog.payroll-export-dialog { width: min(34rem, calc(100% - 1.5rem)); }
+  .payroll-options {
+    display: grid; gap: .5rem; margin: 0 0 .75rem; border: 1px solid var(--edge); border-radius: 12px; padding: .6rem .75rem .75rem;
+  }
+  .payroll-options label, .payroll-money-option { display: flex; align-items: center; gap: .55rem; margin: 0; cursor: pointer; }
+  .payroll-export-dialog input:is([type="radio"], [type="checkbox"]) { flex: none; width: auto; min-height: 0; margin: 0; }
+  .payroll-export-dialog .payroll-warn { margin: .4rem 0 0; }
 
   /* Totals and save stay in reach while the dialog scrolls. */
   .payroll-footer {
@@ -141,7 +182,13 @@
   .payroll-footer .payroll-status:empty { display: none; }
   .payroll-footer .payroll-status button { margin-inline-start: .6rem; }
   .payroll-totals { font-variant-numeric: tabular-nums; flex: 1 1 16rem; }
-  .payroll-footer .page-actions { margin: 0 0 0 auto; }
+  .payroll-footer .page-actions { gap: .5rem; margin: 0 0 0 auto; }
+  .payroll-dialog .payroll-footer .page-actions button { align-self: stretch; min-width: 12rem; min-height: 42px; margin: 0; }
+  .payroll-team-dialog .payroll-totals { flex-basis: 100%; }
+  .payroll-export-dialog .payroll-footer .page-actions {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; margin: 0;
+  }
+  .payroll-export-dialog .payroll-footer .page-actions button { justify-self: stretch; min-width: 0; white-space: normal; }
 
   @media (max-width: 850px) {
     .payroll-layout[data-wages] { grid-template-columns: minmax(0, 1fr); }
@@ -160,7 +207,34 @@
     [data-page="payroll"] .table-scroll .payroll-number { display: flex; justify-content: space-between; gap: .5rem; text-align: start; }
     [data-page="payroll"] .payroll-number .payroll-label { display: inline; color: var(--muted); font-weight: 400; }
     [data-page="payroll"] .table-scroll .payroll-amount { grid-column: 1 / -1; min-width: 0; }
-    .payroll-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .payroll-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+    .payroll-month { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px auto; gap: .4rem; }
+    .payroll-month input { width: 100%; min-width: 0; }
+    /* Side by side when both labels fit on one line, otherwise stacked at full width. */
+    .payroll-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); }
+    body[data-button-mode] .payroll-actions button { justify-self: stretch; min-width: 0; height: auto; white-space: normal; }
+    /* "This month" shrinks to its icon so the month stays readable. */
+    body:not([data-button-mode=text]) .payroll-toolbar .payroll-month button[data-symbol="today"] {
+      width: 40px; padding: 0; font-size: 0;
+    }
+    body:not([data-button-mode=text]) .payroll-toolbar .payroll-month button[data-symbol="today"]::before {
+      content: ""; display: inline-block; width: 18px; height: 18px; margin: 0; vertical-align: -4px;
+      background: currentColor; mask: var(--action-icon) center / contain no-repeat;
+    }
+    body[data-button-mode=text] .payroll-month button[data-symbol="today"] { grid-column: 1 / -1; }
+    .payroll-daybar label:has(input[type="date"]) { flex: 1 1 0; min-width: 0; }
+    .payroll-daybar label:has(input[type="date"]) input { width: 100%; min-width: 0; }
+    .payroll-daybar label:has(input[type="search"]) { flex-basis: 100%; }
+    [data-page="payroll"] .list-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    [data-page="payroll"] .list-controls label:has(input) { grid-column: 1 / -1; }
+    .payroll-totals { flex-basis: 100%; }
+    .payroll-footer .page-actions {
+      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; margin: 0;
+    }
+    .payroll-dialog .payroll-footer .page-actions button { justify-self: stretch; min-width: 0; white-space: normal; }
+    .payroll-export-dialog .payroll-footer .page-actions { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .payroll-export-dialog .payroll-footer .page-actions button.primary { grid-column: 1 / -1; }
+    .payroll-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .payroll-stats > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .payroll-strip { max-width: none; min-width: 0; }
     .payroll-grid { gap: .18rem; }
@@ -169,5 +243,13 @@
     .payroll-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
     .payroll-choices .payroll-chip span { width: 100%; padding-inline: .3rem; }
     .payroll-footer { margin-inline: -12px; padding-inline: 12px; }
+  }
+  @media (max-width: 360px) {
+    /* The narrowest phones give "This month" its own line so the year is not cut off. */
+    .payroll-month { grid-template-columns: 40px minmax(0, 1fr) 40px; }
+    body[data-button-mode] .payroll-toolbar .payroll-month button[data-symbol="today"] {
+      grid-column: 1 / -1; width: 100%; padding: 9px 13px; font-size: .875rem;
+    }
+    body[data-button-mode=icon] .payroll-toolbar .payroll-month button[data-symbol="today"]::before { margin-inline-end: 6px; }
   }
 }

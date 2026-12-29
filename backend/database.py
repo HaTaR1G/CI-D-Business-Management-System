@@ -3,8 +3,9 @@ import base64
 import json
 import os
 import subprocess
+import threading
 import time
-from contextlib import contextmanager, closing
+from contextlib import contextmanager, closing, suppress
 from pathlib import Path
 import sqlite3
 
@@ -64,16 +65,62 @@ def ready(cfg, bootstrap=None):
     raise RuntimeError("Cannot open the BOQ MySQL database. Check cid-mysql.err in "+cfg["data"])
 
 
+# Signing in to MySQL costs about 25 ms while a query costs well under 1 ms, so connections are reused.
+IDLE_LIMIT = 8
+_idle = {}
+_idle_lock = threading.Lock()
+
+
+def checkout(cfg):
+    key = (cfg["port"], cfg["secret"])
+    while True:
+        with _idle_lock:
+            conn = _idle[key].pop() if _idle.get(key) else None
+        if conn is None:
+            return key, mysql(cfg)
+        try:
+            conn.ping(reconnect=False)
+            return key, conn
+        except (pymysql.Error, OSError):
+            discard(conn)
+
+
+def checkin(key, conn):
+    with _idle_lock:
+        waiting = _idle.setdefault(key, [])
+        if len(waiting) < IDLE_LIMIT:
+            waiting.append(conn)
+            return
+    discard(conn)
+
+
+def discard(conn):
+    with suppress(pymysql.Error, OSError):
+        conn.close()
+
+
 @contextmanager
 def cursor(db):
-    cfg = settings() if CONFIG.exists() else None
-    conn = mysql(cfg) if cfg else sqlite3.connect(db)
+    if not CONFIG.exists():
+        with closing(sqlite3.connect(db)) as conn:
+            with closing(conn.cursor()) as cur:
+                yield cur, False
+            conn.commit()
+        return
+    key, conn = checkout(settings())
     try:
         with closing(conn.cursor()) as cur:
-            yield cur, bool(cfg)
+            yield cur, True
         conn.commit()
-    finally:
-        conn.close()
+        # Named locks end with a session, and this one goes on serving other requests.
+        with closing(conn.cursor()) as cur:
+            cur.execute("SELECT RELEASE_ALL_LOCKS()")
+            cur.fetchall()
+    except BaseException:
+        # A connection that saw a failure is closed, which also rolls back and unlocks.
+        discard(conn)
+        raise
+    checkin(key, conn)
 
 
 def initialize(db):

@@ -256,8 +256,8 @@ def check_pages(user, ceo, admin, get, post, business, document, project):
     admin.locator(".biz-page tr[data-record]").first.wait_for()
     check_icons(admin)
     capture(admin, "finance-withholding")
-    target = admin.locator(".biz-page tr[data-record]").filter(has_text="AC600-1").filter(has=admin.locator("[data-symbol=record]"))
-    target.locator("button[data-symbol=record]").click()
+    target = admin.locator(".biz-page tr[data-record]").filter(has_text="AC600-1").filter(has=admin.locator("[data-symbol=payment]"))
+    target.locator("button[data-symbol=payment]").click()
     form = admin.locator(".biz-form[data-operation=payment]")
     form.locator("[name=wht]").fill("15")
     assert form.locator("[name=amount]").get_attribute("max") == "520"

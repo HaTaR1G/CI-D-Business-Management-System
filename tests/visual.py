@@ -85,8 +85,37 @@ def check_motion(page):
             }""",mode)
             assert values==["none" if reduced else ("cidProgress" if mode=="text" else "cidSpin"),True,mode!="text"],values
     page.emulate_media(reduced_motion="no-preference")
+    behind=page.evaluate("""()=>{
+      const button=document.querySelector('#newDoc'),dialog=document.createElement('dialog');
+      const bar=()=>getComputedStyle(button,'::after').display;
+      button.setAttribute('aria-busy','true');
+      try{
+        const working=bar();
+        document.body.append(dialog);dialog.showModal();
+        return [working!=='none',bar()];
+      }finally{dialog.remove();button.removeAttribute('aria-busy')}
+    }""")
+    assert behind==[True,"none"],behind
+    # Contrast themes repaint backgrounds; the icons must opt out or their buttons turn blank.
+    for scheme in ("light","dark"):
+        page.emulate_media(forced_colors="active",color_scheme=scheme)
+        try:
+            wrong=page.evaluate("""()=>{
+              const probe=document.body.appendChild(document.createElement('i'));
+              const system=name=>{probe.style.color=name;return getComputedStyle(probe).color};
+              const ink={false:system('ButtonText'),true:system('GrayText')};
+              probe.remove();
+              return [...document.querySelectorAll('button[data-symbol],#themeToggle')].filter(button=>{
+                const icon=getComputedStyle(button,'::before');
+                return icon.content!=='none' && (icon.forcedColorAdjust!=='none' ||
+                  icon.color!==ink[button.disabled && button.hasAttribute('data-symbol')]);
+              }).map(button=>button.id||button.title);
+            }""")
+            assert not wrong,(scheme,wrong[:5])
+        finally:
+            page.emulate_media(forced_colors="none",color_scheme="light")
     page.evaluate("mode=>document.body.dataset.buttonMode=mode",previous)
-    print("PASS unique sidebar and action icons, busy feedback, stable width and reduced motion in three modes",flush=True)
+    print("PASS unique sidebar and action icons, busy feedback, stable width, reduced motion, quiet bar behind dialogs and contrast themes",flush=True)
 
 
 def check_text_only_row_actions(page):
@@ -106,6 +135,14 @@ def check_text_only_row_actions(page):
         })""")
         page.set_viewport_size({'width':390,'height':800})
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+        page.set_viewport_size({'width':1366,'height':860})
+        page.locator('#results button[data-symbol=more]').first.click()
+        dialog=page.locator('.document-actions-dialog[open]')
+        dialog.wait_for()
+        assert dialog.locator('button[data-symbol]').evaluate_all(
+            "buttons=>buttons.every(button=>getComputedStyle(button,'::before').display==='none')")
+        page.keyboard.press('Escape')
+        expect(dialog).to_have_count(0)
     finally:
         page.evaluate('mode=>document.body.dataset.buttonMode=mode',previous)
         page.set_viewport_size({'width':1366,'height':860})
@@ -180,7 +217,7 @@ def review_pages(page,prefix):
     check_icons(page)
     check_motion(page)
     check_text_only_row_actions(page)
-    pages=("dashboard","projects","materials","tracking","finance","customers","drafts","profile","area","employees","users","recycle","settings","audit","system")
+    pages=("dashboard","projects","materials","tracking","finance","payroll","customers","drafts","profile","area","employees","users","recycle","settings","audit","system")
     for key in pages:
         page.locator(f"#sideNav [data-view={key}]").click()
         page.locator("#workspace:not([aria-busy=true])").wait_for()

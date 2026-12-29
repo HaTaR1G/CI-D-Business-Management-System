@@ -145,6 +145,17 @@ def day_sheet(people, period, day, today):
     return {"month": period, "day": day, "today": today, "items": items}
 
 
+def roster_query(mysql, wages):
+    """Everyone with their month, leaving pay columns empty for those who may not see them."""
+    marker = "%s" if mysql else "?"
+    source = (employees.JOIN + f" LEFT JOIN payroll_months p ON p.employee_id=e.id AND p.period={marker} "
+              "WHERE (COALESCE(d.archived,0)=0 OR p.employee_id IS NOT NULL)")
+    wage_fields = "p.wage_mode,p.rate_cents,p.base_days" if wages else "NULL,NULL,NULL"
+    fields = ("e.id,e.code,e.name,e.status,e.department,COALESCE(d.archived,0),"
+              "p.attendance,p.revision," + wage_fields)
+    return fields, source
+
+
 def previous_wage(cur, marker, ident, period):
     cur.execute("SELECT period,wage_mode,rate_cents,base_days FROM payroll_months "
                 f"WHERE employee_id={marker} AND period<{marker} AND wage_mode IS NOT NULL "
@@ -161,11 +172,7 @@ def get(cur, mysql, user, query):
     days = period_days(period)
     wages = can_see_wages(user)
     marker = "%s" if mysql else "?"
-    source = (employees.JOIN + f" LEFT JOIN payroll_months p ON p.employee_id=e.id AND p.period={marker} "
-              "WHERE (COALESCE(d.archived,0)=0 OR p.employee_id IS NOT NULL)")
-    wage_fields = "p.wage_mode,p.rate_cents,p.base_days" if wages else "NULL,NULL,NULL"
-    fields = ("e.id,e.code,e.name,e.status,e.department,COALESCE(d.archived,0),"
-              "p.attendance,p.revision," + wage_fields)
+    fields, source = roster_query(mysql, wages)
     if "employee" in args:
         ident = employee_id(args["employee"][-1])
         cur.execute(f"SELECT {fields} {source} AND e.id={marker}", (period, ident))

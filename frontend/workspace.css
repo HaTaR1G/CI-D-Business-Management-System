@@ -82,7 +82,7 @@ button[data-symbol=panel][aria-expanded=false]::before{rotate:180deg}
  font-size:.9rem;font-weight:600;line-height:1.45;white-space:normal;overflow-wrap:anywhere
 }
 .document-actions-dialog .document-action-list>button[data-symbol]::before{flex:none;margin:0}
-body[data-button-mode=text] .document-action-list>button[data-symbol]::before{display:none}
+body[data-button-mode=text] .document-actions-dialog button[data-symbol]::before{display:none}
 .document-actions-dialog button[data-symbol]{width:100%;text-align:start;font-size:14px}
 .document-actions-dialog .section-head button[data-symbol]{width:auto}
 .document-actions-dialog button[data-symbol]::before{
@@ -118,6 +118,7 @@ button.danger-action:not(:disabled):hover{color:var(--danger);background:var(--d
  }
  body:not([data-button-mode=text]) #refreshData[aria-busy=true]::before{animation:cidSpin .8s linear infinite}
  body:not([data-button-mode=text]) #refreshData[aria-busy=true]::after{display:none}
+ body:has(dialog:modal) button[data-symbol][aria-busy=true]:not(dialog *)::after{display:none}
  .table-scroll tbody tr,.archive-table tbody tr{transition:background-color .12s}
  #sideNav .nav-icon,button[data-symbol]::before,#themeToggle::before{
   transition:transform .16s ease-out,rotate .18s ease-out;

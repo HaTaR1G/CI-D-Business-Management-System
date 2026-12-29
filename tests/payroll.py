@@ -1,7 +1,62 @@
 """Payroll HTTP and browser checks on the isolated restored database."""
+import io
+
+from openpyxl import load_workbook
 from playwright.sync_api import expect
+from pypdf import PdfReader
 
 from backend.payroll import references
+
+
+def check_exports(user, ceo, admin, get, post, code, employee, month):
+    """Printed and Excel copies: real values, one page each, pay only for those allowed to see it."""
+    job = dict(month=month,employee="",layout="slips",format="xlsx",language="th",money=True)
+
+    def export(page, **changes):
+        return post(page,"payroll-export",{**job,**changes})
+
+    def book(response):
+        assert response.ok, response.text()
+        return load_workbook(io.BytesIO(response.body()), data_only=True)
+
+    def values(sheets):
+        return [cell for sheet in sheets for row in sheet.iter_rows(values_only=True) for cell in row if cell is not None]
+
+    assert export(user).status == 403
+    for bad in (dict(month="2028-13"),dict(layout="all"),dict(format="csv"),dict(money="yes"),dict(extra=1),
+                dict(employee="x"),dict(employee=employee,layout="team"),dict(month="2029-01")):
+        assert export(admin,**bad).status == 400, bad
+
+    slips = book(export(admin))
+    assert code in slips.sheetnames and len(slips.sheetnames) >= 1
+    mine = values([slips[code]])
+    assert 525.02 in mine and 1.5 in mine and any("350.01" in str(v) for v in mine)
+    plain = values(book(export(user,money=False,employee=employee)))
+    assert 1.5 in plain and 525.02 not in plain and not any("350.01" in str(v) for v in plain)
+
+    team = book(export(ceo,layout="team")).active
+    header = [cell.value for cell in team[4]]
+    row = next(r for r in team.iter_rows(min_row=5,values_only=True) if r[0] == code)
+    assert row[header.index("วันทำงาน")] == 1.5 and row[header.index("ค่าจ้างเบื้องต้น (บาท)")] == 525.02
+    formulas = load_workbook(io.BytesIO(export(ceo,layout="team").body())).active
+    assert str(formulas.cell(5,header.index("วันทำงาน")+1).value).startswith("=COUNTIF(")
+    hidden = values([book(export(user,layout="team",money=False)).active])
+    assert 525.02 not in hidden and "ค่าจ้างเบื้องต้น (บาท)" not in hidden
+
+    def pdf(page, **changes):
+        response = export(page,format="pdf",**changes)
+        assert response.ok and response.headers["content-type"] == "application/pdf", response.text()[:200]
+        return PdfReader(io.BytesIO(response.body())).pages
+
+    one = pdf(admin,employee=employee)
+    assert len(one) == 1 and "525.02" in one[0].extract_text() and one[0].mediabox.width < one[0].mediabox.height
+    assert "525.02" not in pdf(user,employee=employee,money=False)[0].extract_text()
+    assert len(pdf(admin)) == len(slips.sheetnames)
+    assert pdf(admin,layout="team")[0].mediabox.width > one[0].mediabox.width
+
+    entries = [e for e in get(admin,"audit").json() if e["action"]=="payroll.export"]
+    assert entries and any(e["reference"] == f"{month} · {code} · slips pdf · pay" for e in entries)
+    assert not any("525" in e["reference"] or "350" in e["reference"] for e in entries)
 
 
 def exercise(user, ceo, admin, get, post):
@@ -104,6 +159,8 @@ def exercise(user, ceo, admin, get, post):
     plain = get(user,f"payroll?month={team_month}&q={code}").json()["totals"]
     assert not {"amountCents","unpriced","overBase"} & plain.keys() and plain["workedDays"] == 1.5
 
+    check_exports(user,ceo,admin,get,post,code,employee,team_month)
+
     def open_month(page):
         page.locator("[data-view=payroll]").click()
         content = page.locator("[data-page=payroll]")
@@ -111,7 +168,7 @@ def exercise(user, ceo, admin, get, post):
         content.locator("input[type=search]").fill(code)
         row = content.locator(f'[data-payroll-employee="{code}"]')
         expect(row).to_be_visible()
-        row.locator("button").click()
+        row.locator("button[data-symbol=edit]").click()
         dialog = page.locator(".payroll-dialog")
         expect(dialog.locator(".payroll-grid .payroll-day")).to_have_count(29)
         return dialog
@@ -152,9 +209,31 @@ def exercise(user, ceo, admin, get, post):
     expect(dialog).to_have_count(0)
 
     content = admin.locator("[data-page=payroll]")
+    content.locator(f'[data-payroll-employee="{code}"] button[data-symbol=print]').click()
+    dialog = admin.locator(".payroll-export-dialog")
+    expect(dialog.locator(".payroll-money-option input")).to_be_checked()
+    for name, suffix in (("ดาวน์โหลด PDF",".pdf"),("ดาวน์โหลด Excel",".xlsx")):
+        with admin.expect_download() as download:
+            dialog.get_by_role("button",name=name).click()
+        assert download.value.suggested_filename.endswith(suffix)
+    dialog.locator("header button[autofocus]").click()
+    content.locator(".payroll-toolbar button[data-symbol=print]").click()
+    dialog.locator('input[value="team"]').check()
+    expect(dialog.locator(".payroll-money-option input")).not_to_be_checked()
+    expect(dialog.locator(".payroll-warn")).to_be_hidden()
+    dialog.locator(".payroll-money-option input").check()
+    expect(dialog.locator(".payroll-warn")).to_be_visible()
+    dialog.locator("header button[autofocus]").click()
+    expect(dialog).to_have_count(0)
+    user.locator("#sideNav [data-view=payroll]").click()
+    user.locator("[data-page=payroll] .payroll-toolbar button[data-symbol=print]").click()
+    expect(user.locator(".payroll-export-dialog")).to_be_visible()
+    expect(user.locator(".payroll-money-option")).to_have_count(0)
+    user.locator(".payroll-export-dialog header button[autofocus]").click()
+
     content.locator("input[type=month]").fill("2028-04")
     expect(content.locator(".payroll-period")).to_contain_text("เมษายน")
-    content.locator(f'[data-payroll-employee="{code}"] button').click()
+    content.locator(f'[data-payroll-employee="{code}"] button[data-symbol=edit]').click()
     dialog = admin.locator(".payroll-dialog")
     dialog.locator(".payroll-reuse").click()
     expect(dialog.locator(".payroll-rates select")).to_have_value("daily")
@@ -179,9 +258,9 @@ def exercise(user, ceo, admin, get, post):
     assert saved_day[employee]["attendance"] == "worked" and saved_day[other]["attendance"] == "paid_leave"
     admin.set_viewport_size({"width":390,"height":800})
     assert admin.evaluate("document.documentElement.scrollWidth<=innerWidth")
-    content.locator(f'[data-payroll-employee="{code}"] button').click()
+    content.locator(f'[data-payroll-employee="{code}"] button[data-symbol=edit]').click()
     expect(admin.locator(".payroll-dialog .payroll-day")).to_have_count(31)
     assert admin.locator(".payroll-dialog").evaluate("node=>node.scrollWidth<=node.clientWidth")
     admin.locator(".payroll-dialog header button[autofocus]").click()
     admin.set_viewport_size({"width":1366,"height":860})
-    print("PASS payroll on MySQL: leap-month calendar, wages and rounding, private rates, conflicts, duplicate retries, audit, team day sheet, rate reuse and bilingual calendar UI",flush=True)
+    print("PASS payroll on MySQL: leap-month calendar, wages and rounding, private rates, conflicts, duplicate retries, audit, team day sheet, rate reuse, bilingual calendar UI, and PDF/Excel export with role-limited pay",flush=True)

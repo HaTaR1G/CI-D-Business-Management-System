@@ -4,7 +4,10 @@ let loadButtonMode;
   const clock=el('appClock'),mode=el('buttonMode');
   const formats={th:new Intl.DateTimeFormat('th-TH',{dateStyle:'medium',timeStyle:'medium',hour12:false}),en:new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'medium',hour12:false})};
   function tick(){const time=new Date();clock.dateTime=time.toISOString();clock.textContent=formats[language].format(time)}
-  tick();setInterval(tick,1000);
+  // Wake on the second itself: a plain interval drifts until the display skips one.
+  let timer;
+  function run(){clearTimeout(timer);tick();if(!document.hidden)timer=setTimeout(run,1000-Date.now()%1000)}
+  run();document.addEventListener('visibilitychange',run);
   document.addEventListener('languagechange',tick);
   const topbar=document.querySelector('.app-topbar');
   new ResizeObserver(()=>document.documentElement.style.setProperty('--header-offset',Math.ceil(topbar.getBoundingClientRect().height)+'px')).observe(topbar);
@@ -25,7 +28,7 @@ let loadButtonMode;
     company:'M3 21h18 M5 21V5h9v16 M14 10h5v11 M8 9h3 M8 13h3 M9 21v-4h2v4',
     status:'M4 7h15l-4-4 M20 17H5l4 4 M4 7v4 M20 17v-4',
     archive:'M3 4h18v5H3z M5 9v11h14V9 M10 13h4',
-    restore:'M4 11v9h16v-9 M12 15V3 M7 8l5-5 5 5',
+    restore:'M3 4h18v5H3z M5 9v11h14V9 M12 17v-5 M9 14.5l3-3 3 3',
     purge:'M3 6h18 M6 6l1 15h10l1-15 M9 6V3h6v3 M10 11l4 5 M14 11l-4 5',
     emptyBin:'M6 9l1 12h10l1-12z M3 7l17-4 M8 5l-.5-2 5-1 .5 2',
     erase:'M3 14 14 3l7 7-10 10H9z M8 9l7 7 M11 20h10',
@@ -75,19 +78,29 @@ let loadButtonMode;
     mesh:'M3 7h18M3 17h18M7 3v18M17 3v18',
     undo:'M9 4L3 10l6 6M4 10h11a6 6 0 0 1 6 6v3',
     redo:'M15 4l6 6-6 6M20 10H9a6 6 0 0 0-6 6v3',
-    cad:'M4 21l8-18 8 18M6 14a10 10 0 0 0 13-2M12 3V1',
+    cad:'M5 3h9l5 5v13H5z M14 3v5h5 M9 17l6-5 M9 17h.1 M15 12h.1',
     dwg:'M3 5h18v14H3zM6 15l4-6 3 4 2-2 3 4z',
     zoomIn:'M21 21l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0z M7 10h6m-3-3v6',
     zoomOut:'M21 21l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0z M7 10h6',
     measure:'m3 16 13-13 5 5L8 21z M8 11l2 2m2-6 2 2m2-6 2 2',
     cube:'m12 2 9 5v10l-9 5-9-5V7z m-9 5 9 5 9-5m-9 5v10',
     order:'M2 3h3l3 12h11l3-9H6 M9 20h.1 M18 20h.1 M13 8v4 M11 10h4',
-    userAdd:'M15 20H3v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5z M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M17 9h5m-2.5-2.5v5'
+    today:'M4 5h16v16H4z M8 3v4m8-4v4 M4 10h16 M10 14h4v3h-4z',
+    userAdd:'M15 20H3v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5z M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M17 9h5m-2.5-2.5v5',
+    roster:'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 3 1 M14 18l3 3 5-6',
+    accountExport:'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M3 20v-2a5 5 0 0 1 5-5h3 M18 21v-8m-3 3 3-3 3 3',
+    pdfCurrent:'M11 21H5V3h9l5 5v2 M14 3v5h5 M21 16a4 4 0 1 0 .5 3 M21 12.5V16h-3.5',
+    showAll:'M3 5h18l-7 8v6l-4 2v-8z M16 15l5 5 M21 15l-5 5',
+    estimate:'M3 3h8l10 10-8 8L3 11z M7.5 7.5h.1',
+    cost:'M2 5h20v8 M2 5v12h9 M14.5 11a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M15 18h7',
+    payment:'M2 6h20v12H2z M14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M5.5 9.5h.1 M18.5 14.5h.1',
+    finance:'M3 4h18v16H3z M7 16v-3 M12 16V8 M17 16v-6',
+    tracking:'M4 3h12v8 M4 3v18h7 M8 7h5 M8 11h2 M22 16a5 5 0 1 1-10 0 5 5 0 0 1 10 0 M15 16l1 1 3-3'
   };
   const icons={logout:'exit',newDoc:'file',manageBackup:'database',library:'books',print:'grid',preview:'eye',storeDoc:'save',
     closeHistory:'close',closeRelated:'close',makeRelated:'follow',exportBackup:'download',restoreBackup:'upload',
-    closeBackup:'close',closeArchive:'close',saveCompany:'company',add:'add',back:'back',workspaceClose:'back',
-    downloadExcel:'sheet',quotePrint:'print',exportAccount:'key'};
+    closeBackup:'close',closeArchive:'close',saveCompany:'save',add:'add',back:'back',workspaceClose:'back',
+    downloadExcel:'sheet',quotePrint:'print',exportAccount:'accountExport'};
   const commands={
     Close:'close',Cancel:'back','Go back':'back',Open:'eye','Open draft':'edit','Open and edit':'edit',
     'View issued document':'record','Use in current document':'follow','Create related document':'follow',History:'history',

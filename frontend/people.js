@@ -140,6 +140,7 @@ const activityLabels={
  'employee.status_change':['เปลี่ยนสถานะพนักงาน','Change employment status'],
  'payroll.attendance':['บันทึกเวลางาน','Record attendance'],
  'payroll.wage':['ตั้งอัตราค่าจ้าง','Set wage rate'],
+ 'payroll.export':['พิมพ์หรือส่งออกเวลาและค่าจ้าง','Print or export attendance & pay'],
  'employee.archive':['เก็บพนักงานออกจากรายชื่อ','Archive employee'],'employee.restore':['คืนพนักงานเข้ารายชื่อ','Restore employee'],
  'customer.create':['เพิ่มลูกค้า','Add customer'],'customer.update':['แก้ไขลูกค้า','Edit customer'],
  'customer.delete':['ลบลูกค้า','Delete customer'],

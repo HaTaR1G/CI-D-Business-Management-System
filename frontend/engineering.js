@@ -517,7 +517,7 @@ function engineeringDesigner(parent,mode,saved,record){
   const button=action('DWG',()=>exportDesign('dwg'),downloads,'dwg');
   button.disabled=!result;gated.push(button);
  }).catch(error=>{if(workspace.isConnected)showError(error)});
- gated.push(action(['คำนวณจากคลังวัสดุ','Estimate from stock'],()=>estimateFromDesign(result),exportArea,'material'));
+ gated.push(action(['คำนวณจากคลังวัสดุ','Estimate from stock'],()=>estimateFromDesign(result),exportArea,'estimate'));
  const addToEstimate=action(['เพิ่มในรายการคำนวณ','Add to estimate'],()=>{
   engineeringQueue.push({name:name.value.trim()||request.name,total:result.required,net:result.totalArea,weight:result.totalWeight});
   redrawEstimate();

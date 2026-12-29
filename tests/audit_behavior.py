@@ -3,6 +3,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from email.message import Message
 from io import BytesIO
+import gzip
 import json
 import re
 import sqlite3
@@ -238,6 +239,93 @@ class RequestTests(TestCase):
         self.assertEqual(request.wfile.getvalue(),payload)
         self.assertEqual(headers["Content-Length"],str(len(payload)))
         self.assertEqual(headers["X-CID-Version"],"test")
+
+
+class ConnectionReuseTests(TestCase):
+    class Connection:
+        def __init__(self):
+            self.statements,self.closed,self.alive=[],False,True
+        def cursor(self):
+            run=SimpleNamespace(execute=lambda sql,*a:self.statements.append(sql),fetchall=lambda:(),close=lambda:None)
+            return run
+        def commit(self):self.statements.append("COMMIT")
+        def ping(self,reconnect):
+            if not self.alive:raise OSError("server restarted")
+        def close(self):self.closed=True
+
+    def setUp(self):
+        self.made=[]
+        def connect(cfg):
+            self.made.append(self.Connection())
+            return self.made[-1]
+        for item in (patch.object(database,"mysql",side_effect=connect),patch.dict(database._idle,clear=True),
+                     patch.object(database,"settings",return_value={"port":1,"secret":"s"}),
+                     patch.object(database,"CONFIG",SimpleNamespace(exists=lambda:True))):
+            item.start()
+            self.addCleanup(item.stop)
+
+    def use(self,statement="SELECT 1"):
+        with database.cursor(None) as (cur,mysql):
+            self.assertTrue(mysql)
+            cur.execute(statement)
+
+    def test_one_connection_serves_later_requests_and_drops_its_locks(self):
+        self.use("first")
+        self.use("second")
+        self.assertEqual(len(self.made),1)
+        self.assertEqual(self.made[0].statements,["first","COMMIT","SELECT RELEASE_ALL_LOCKS()",
+                                                  "second","COMMIT","SELECT RELEASE_ALL_LOCKS()"])
+
+    def test_failure_closes_the_connection_instead_of_keeping_it(self):
+        with self.assertRaises(ValueError),database.cursor(None):
+            raise ValueError("write refused")
+        self.assertTrue(self.made[0].closed)
+        self.assertNotIn("COMMIT",self.made[0].statements)
+        self.use()
+        self.assertEqual(len(self.made),2)
+
+    def test_dead_connection_is_replaced(self):
+        self.use()
+        self.made[0].alive=False
+        self.use()
+        self.assertEqual([c.closed for c in self.made],[True,False])
+
+    def test_idle_connections_are_limited(self):
+        key=(1,"s")
+        for _ in range(database.IDLE_LIMIT+3):
+            database.checkin(key,self.Connection())
+        self.assertEqual(len(database._idle[key]),database.IDLE_LIMIT)
+
+
+class StaticFileTests(TestCase):
+    def fetch(self,path,**headers):
+        sent=[]
+        request=SimpleNamespace(headers=headers,send_response=lambda status:sent.append(("status",status)),
+            send_header=lambda name,value:sent.append((name,value)),end_headers=lambda:None,wfile=BytesIO())
+        request.reply=lambda *a:server.Handler.reply(request,*a)
+        server.Handler.static_reply(request,server.PUBLIC_ASSETS[path])
+        return dict(sent),request.wfile.getvalue()
+
+    def test_program_files_are_compressed_and_revalidated(self):
+        source=server.PUBLIC_ASSETS["/frontend/payroll.js"].read_bytes()
+        headers,body=self.fetch("/frontend/payroll.js",**{"Accept-Encoding":"gzip, br"})
+        self.assertEqual((headers["status"],headers["Cache-Control"],headers["Content-Encoding"]),(200,"no-cache","gzip"))
+        self.assertEqual(gzip.decompress(body),source)
+        self.assertLess(len(body),len(source)//2)
+        plain,body=self.fetch("/frontend/payroll.js")
+        self.assertNotIn("Content-Encoding",plain)
+        self.assertEqual(body,source)
+        again,body=self.fetch("/frontend/payroll.js",**{"If-None-Match":headers["ETag"]})
+        self.assertEqual((again["status"],body),(304,b""))
+        self.assertNotIn("Content-Length",again)
+
+    def test_business_data_is_still_never_stored(self):
+        sent={}
+        request=SimpleNamespace(send_response=lambda status:None,send_header=sent.__setitem__,
+                                end_headers=lambda:None,wfile=BytesIO())
+        server.Handler.reply(request,200,{"total":1})
+        self.assertEqual(sent["Cache-Control"],"no-store")
+        self.assertNotIn("ETag",sent)
 
 
 def retry_draft(page,get):

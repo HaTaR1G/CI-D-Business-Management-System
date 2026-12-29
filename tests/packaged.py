@@ -104,7 +104,7 @@ def exercise(exe,root,local):
             page.locator("[data-page=payroll] input[type=month]").fill("2028-02")
             page.locator("[data-page=payroll] input[type=search]").fill("QA-PAYROLL")
             row=page.locator('[data-payroll-employee="QA-PAYROLL"]')
-            row.locator("button").click()
+            row.locator("button[data-symbol=edit]").click()
             dialog=page.locator(".payroll-dialog")
             assert dialog.locator('.payroll-day[data-day="6"]').get_attribute("data-attendance")=="half"
             dialog.locator("header button[autofocus]").click()

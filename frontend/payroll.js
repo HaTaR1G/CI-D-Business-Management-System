@@ -62,10 +62,13 @@ async function payrollPage(){
  const month=input(picker,['งวดเดือน','Payroll month'],current,'month');
  month.min='2000-01';month.max='2099-12';month.required=true;
  action(['เดือนถัดไป','Next month'],()=>shift(1),picker,'next').classList.add('payroll-step');
- action(['เดือนนี้','This month'],()=>show(current),picker);
+ action(['เดือนนี้','This month'],()=>show(current),picker,'today');
+ const commands=bizNode(toolbar,'div','payroll-actions');
  const team=action(['ลงเวลาทั้งทีม','Team attendance'],
-                   ()=>editDay(view,month.value||current,reload),toolbar,'clipboard');
+                   ()=>editDay(view,month.value||current,reload),commands,'roster');
  team.classList.add('primary');
+ action(['พิมพ์ / ส่งออกทั้งทีม','Print or export team'],
+        ()=>exportPayroll(month.value||current,null),commands,'print');
 
  function show(value){
   if(value<'2000-01'||value>'2099-12'||value===month.value)return;
@@ -150,10 +153,96 @@ async function payrollPage(){
    const controls=rowActions(row.insertCell());
    action(['ลงเวลา','Record attendance'],
           ()=>editAttendance(view,items,index,shown,days,reload),controls,'edit');
+   action(['พิมพ์ใบสรุป','Print summary'],()=>exportPayroll(shown,item),controls,'print');
   });
  },{sort:'asc',extra:()=>({month}),onResults:paintSummary,
     onError:()=>stats.replaceChildren()});
  await reload(1);
+}
+
+// Saved records only, as a printable sheet for the whole team or for one person.
+function exportPayroll(month,employee){
+ const wages=businessManager();
+ const {dialog,content}=customerDialog(['พิมพ์และส่งออก','Print and export']);
+ dialog.classList.add('payroll-dialog','payroll-export-dialog');
+ if(employee)bizNode(content,'h3','',employee.name+' · '+employee.code);
+ bizNode(content,'p','biz-muted',payrollMonthName(month));
+
+ let layout='slips',money=null;
+ if(!employee){
+  const choices=bizNode(content,'fieldset','payroll-options');
+  bizNode(choices,'legend','',['รูปแบบ','Layout']);
+  for(const [value,title] of [
+   ['slips',['ใบสรุปรายคน คนละ 1 หน้า สำหรับแจกพนักงาน','One page per person, to hand to each employee']],
+   ['team',['ตารางทั้งทีม สำหรับเก็บเป็นหลักฐาน','Team table, for the records']]
+  ]){
+   const label=bizNode(choices,'label');
+   const radio=bizNode(label,'input');
+   radio.type='radio';radio.name='payrollLayout';radio.value=value;radio.checked=value===layout;
+   // A team table lists everyone's pay side by side, so pay is opted in there.
+   radio.addEventListener('change',()=>{layout=value;if(money){money.checked=value==='slips';warn()}});
+   bizNode(label,'span','',title);
+  }
+ }
+ let warning=null;
+ function warn(){warning.hidden=!(money.checked&&layout==='team')}
+ if(wages){
+  const label=bizNode(content,'label','payroll-money-option');
+  money=bizNode(label,'input');money.type='checkbox';money.checked=true;
+  bizNode(label,'span','',['ใส่อัตราและยอดค่าจ้าง','Include wage rate and pay']);
+  warning=bizNode(content,'p','payroll-warn',[
+   'ตารางนี้มีค่าจ้างของทุกคน ไม่ควรติดประกาศ','This table shows everyone’s pay. Do not post it publicly.'
+  ]);
+  money.addEventListener('change',warn);
+  warn();
+ }else bizNode(content,'p','biz-muted',[
+  'ฉบับนี้แสดงเวลาทำงาน ยอดค่าจ้างพิมพ์ได้โดย Administrator หรือ CEO',
+  'This copy shows attendance. An Administrator or CEO can print pay.'
+ ]);
+
+ const footer=bizNode(content,'div','payroll-footer');
+ const status=bizNode(footer,'p','list-notice payroll-status');
+ status.setAttribute('role','status');
+ const actions=bizNode(footer,'div','page-actions');
+ let busy=false;
+ async function run(format,print){
+  if(busy)return;
+  // Open the window while still inside the click, or the browser blocks it.
+  const viewer=print?window.open('','_blank'):null;
+  if(print&&!viewer){
+   localize(status,['อนุญาตหน้าต่าง PDF เพื่อพิมพ์','Allow the PDF window to open']);
+   return;
+  }
+  if(viewer)viewer.document.body.textContent=wording('กำลังเตรียม PDF…','Preparing PDF…');
+  const job={month,employee:employee?.id??'',layout,format,language,money:Boolean(money?.checked)};
+  busy=true;actions.inert=true;dialog.setAttribute('aria-busy','true');
+  localize(status,['กำลังเตรียมไฟล์…','Preparing the file…']);
+  try{
+   const response=await fetch('/api/payroll-export',{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(job),signal:AbortSignal.timeout(90000)});
+   if(!response.ok){
+    const {error=''}=await response.json().catch(()=>({}));
+    throw Error(error.startsWith('No attendance')
+     ?wording('งวดนี้ยังไม่มีการลงเวลา','No attendance recorded in this month')
+     :error||wording('สร้างไฟล์ไม่สำเร็จ','Export failed'));
+   }
+   const blob=await response.blob();
+   if(viewer){
+    if(viewer.closed)return;
+    const url=URL.createObjectURL(blob);viewer.location.replace(url);
+    const timer=setInterval(()=>{if(viewer.closed){clearInterval(timer);URL.revokeObjectURL(url)}},3000);
+   }else saveDownload(blob,[wording('เวลาทำงาน','Attendance'),month,employee?.name??''].filter(Boolean).join(' '),format);
+   status.textContent='';
+  }catch(error){
+   if(viewer&&!viewer.closed)viewer.close();
+   status.textContent=error.message;
+  }finally{
+   busy=false;actions.inert=false;dialog.removeAttribute('aria-busy');
+  }
+ }
+ action(['พิมพ์','Print'],()=>run('pdf',true),actions,'print').classList.add('primary');
+ action(['ดาวน์โหลด PDF','Download PDF'],()=>run('pdf',false),actions,'pdf');
+ action(['ดาวน์โหลด Excel','Download Excel'],()=>run('xlsx',false),actions,'sheet');
 }
 
 // Keep unsaved entries: every way of closing the dialog asks first.
@@ -403,6 +492,10 @@ async function editDay(view,month,reload){
  forward.classList.add('payroll-step');
  const search=input(bar,['ค้นหาชื่อ รหัส หรือแผนก','Search name, code or department'],'','search');
  search.maxLength=200;
+ // The field's label is only for screen readers, so the box names itself.
+ const hint=()=>{search.placeholder=wording('ค้นหาชื่อ รหัส หรือแผนก','Search name, code or department')};
+ hint();
+ document.addEventListener('languagechange',hint,{signal:listeners.signal});
  const heading=bizNode(content,'h3');
  const quick=bizNode(content,'div','page-actions payroll-quick');
  const list=bizNode(content,'div','payroll-team');

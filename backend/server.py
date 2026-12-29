@@ -15,6 +15,7 @@ if __name__ == "__main__":
 
 import json
 import sys
+import gzip
 import hashlib
 from datetime import date
 import base64
@@ -34,7 +35,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import (auth, customers, database, document_settings, engineering, engineering_export,
-               engineering_library, excel_export, http_input, lifecycle, maintenance, management, operations, reports, transfer, workflow)
+               engineering_library, excel_export, http_input, lifecycle, maintenance, management, operations, payroll_export,
+               reports, transfer, workflow)
 
 ROOT = Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parent.parent))
 DB = Path(os.environ.get("BOQ_DB", ROOT / "data" / "boq.sqlite3"))
@@ -252,15 +254,36 @@ def html_pdf(html):
         return result
 
 
+@lru_cache(maxsize=64)
+def compressed(content):
+    return gzip.compress(content, 6, mtime=0)
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 30
 
-    def reply(self, status, payload, mime="application/json"):
+    def static_reply(self, file):
+        """Program files hold no business data: the browser keeps them and asks only whether they changed."""
+        body = asset_bytes(file)
+        tag = 'W/"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+        extra = [("ETag", tag), ("Vary", "Accept-Encoding")]
+        mime = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+        if self.headers.get("If-None-Match") == tag:
+            return self.reply(304, b"", mime, "no-cache", extra)
+        if file.suffix in (".js", ".css", ".svg") and "gzip" in self.headers.get("Accept-Encoding", ""):
+            body = compressed(body)
+            extra.append(("Content-Encoding", "gzip"))
+        self.reply(200, body, mime, "no-cache", extra)
+
+    def reply(self, status, payload, mime="application/json", cache="no-store", extra=()):
         body = payload if isinstance(payload, bytes) else json.dumps(payload, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", mime if mime in ("application/pdf", "image/x-icon", "image/png", excel_export.MIME, engineering_export.DXF_MIME, engineering_export.DWG_MIME, "application/octet-stream") else mime + "; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        if status != 304:
+            self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache)
+        for name, value in extra:
+            self.send_header(name, value)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-CID-Version",management.VERSION)
@@ -325,8 +348,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         path = url.path
         if path in PUBLIC_ASSETS:
-            file = PUBLIC_ASSETS[path]
-            return self.reply(200,asset_bytes(file),mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+            return self.static_reply(PUBLIC_ASSETS[path])
         user=management.principal(self,DB)
         if not user:
             if path in ("/","/index.html","/login"):
@@ -456,9 +478,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403,{})
         if self.path=="/api/lifecycle/batch" and user["role"] not in ("admin","ceo"):
             return self.reply(403,{})
-        if self.path not in ("/api/payroll","/api/business","/api/documents", "/api/companies", "/api/customers", "/api/pdf", "/api/excel", "/api/backup", "/api/restore", "/api/export-account", "/api/profile", "/api/password", "/api/users", "/api/employees", "/api/settings", "/api/drafts", "/api/recovery", "/api/lifecycle", "/api/lifecycle/batch", "/api/preferences", "/api/signature/preview", "/api/engineering/calculate", "/api/engineering/library", "/api/engineering/export"):
+        if self.path not in ("/api/payroll","/api/business","/api/documents", "/api/companies", "/api/customers", "/api/pdf", "/api/excel", "/api/backup", "/api/restore", "/api/export-account", "/api/profile", "/api/password", "/api/users", "/api/employees", "/api/settings", "/api/drafts", "/api/recovery", "/api/lifecycle", "/api/lifecycle/batch", "/api/preferences", "/api/signature/preview", "/api/payroll-export", "/api/engineering/calculate", "/api/engineering/library", "/api/engineering/export"):
             return self.reply(404, {})
-        slot = (EXPORT_SLOTS if self.path in ("/api/pdf","/api/excel","/api/engineering/export") else
+        slot = (EXPORT_SLOTS if self.path in ("/api/pdf","/api/excel","/api/payroll-export","/api/engineering/export") else
                 BACKUP_SLOTS if self.path in ("/api/backup","/api/restore","/api/recovery") else None)
         if slot is not None and not slot.acquire(blocking=False):
             return self.reply(503, {"error":"The server is busy. Try again shortly."})
@@ -484,10 +506,37 @@ class Handler(BaseHTTPRequestHandler):
                                        session[1],type(error).__name__)
         auth.respond(self,204,"; Max-Age=0")
 
+    def payroll_export_request(self,user,doc):
+        try:
+            with database.cursor(DB) as (cur,mysql):
+                workflow.lock(cur,mysql)
+                management.require_current(cur,mysql,user)
+                job=payroll_export.collect(cur,mysql,user,doc)
+            # Render outside the transaction: a PDF takes seconds and must not hold the write lock.
+            if job["format"]=="xlsx":
+                output,mime=payroll_export.workbook(job),excel_export.MIME
+            else:
+                output,mime=html_pdf(payroll_export.html(job,asset_bytes(LOGO))),"application/pdf"
+            with database.cursor(DB) as (cur,mysql):
+                workflow.lock(cur,mysql)
+                management.require_current(cur,mysql,user)
+                management.mark(cur,mysql,user,"payroll.export",payroll_export.reference(job))
+        except PermissionError:
+            return self.reply(403,{"error":"Permission denied"})
+        except workflow.Conflict as error:
+            return self.reply(409,{"error":str(error)})
+        except ValueError as error:
+            return self.reply(400,{"error":str(error)})
+        except (OSError,RuntimeError,subprocess.SubprocessError):
+            return self.reply(503,{"error":"PDF generation failed"})
+        return self.reply(200,output,mime)
+
     def post_data(self,user):
         doc = http_input.json_body(self,100_000_000 if self.path=="/api/restore" else 2_000_000)
         if self.path.startswith("/api/engineering/"):
             return self.engineering_request(user,doc)
+        if self.path=="/api/payroll-export":
+            return self.payroll_export_request(user,doc)
         generation=self.headers.get("X-CID-Document-Generation","")
         draft_issue=None
         if isinstance(doc,dict):
