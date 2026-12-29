@@ -94,10 +94,16 @@ def workbook(job, root, signature_image="", *, default_logo=None):
         def style(**props):
             return book.add_format({"font_name":config.get("font","Tahoma"),"font_size":float(config.get("fontSize",11)), "valign":"vcenter", **props})
         title = style(bold=True, font_size=17, font_color=config.get("accent","#963D11"))
-        header = style(bold=True, bg_color="#FFE2C9", font_color=config.get("accent","#74320E"), bottom=1, text_wrap=True, align="center")
+        rule = {"border":1,"border_color":"#BFAE9F"}
+        header = style(bold=True, bg_color="#FFE2C9", font_color=config.get("accent","#74320E"), text_wrap=True, align="center", **rule)
         normal = style(text_wrap=True, valign="top")
         centered = style(align="center",text_wrap=True,valign="top")
         group = style(bold=True, bg_color="#EEEEEE")
+        cell_text = style(text_wrap=True, valign="top", **rule)
+        cell_center = style(align="center", text_wrap=True, valign="top", **rule)
+        cell_money = style(num_format="#,##0.00", **rule)
+        cell_qty = style(num_format="#,##0.###", **rule)
+        cell_group = style(bold=True, bg_color="#EEEEEE", **rule)
         money = style(num_format="#,##0.00")
         qty_style = style(num_format="#,##0.###")
         total_style = style(num_format="#,##0.00", bold=True, top=1, bg_color="#FFE2C9")
@@ -170,7 +176,7 @@ def workbook(job, root, signature_image="", *, default_logo=None):
         row+=1;first=row+1;subtotal=Decimal(0);count=0;units={}
         for item in doc["items"]:
             if item.get("group"):
-                sheet.merge_range(row,0,row,end,item["group"],group);row+=1
+                sheet.merge_range(row,0,row,end,item["group"],cell_group);row+=1
             keys=["name","qty","unit","code","po","accepted","invoice"] if inspection else ["name","qty","unit","sale","material","labor"]
             if detail:
                 keys.extend(("size","insulation","insulationThickness","jacket","jacketThickness"))
@@ -180,33 +186,35 @@ def workbook(job, root, signature_image="", *, default_logo=None):
             count+=1;n=row+1
             q=number(item["qty"]);unit=item["unit"]
             descriptions=description_parts(item["name"],widths["name"])
-            sheet.write_number(row,0,count,centered);sheet.write_string(row,1,descriptions[0],normal)
-            sheet.write_number(row,index["qty"],float(q),qty_style)
-            sheet.write_string(row,index["unit"],unit,centered)
+            for col in range(end+1):sheet.write_blank(row,col,None,cell_text)
+            sheet.write_number(row,0,count,cell_center);sheet.write_string(row,1,descriptions[0],cell_text)
+            sheet.write_number(row,index["qty"],float(q),cell_qty)
+            sheet.write_string(row,index["unit"],unit,cell_center)
             lines=max(count_lines(descriptions[0] if key=="name" else item.get(key,""),widths.get(key,15)) for key,_ in cols)
             sheet.set_row(row,min(409,max(20,15*lines+4)))
             if detail:
                 for key in ("size","insulation","insulationThickness","jacket","jacketThickness"):
-                    sheet.write_string(row,index[key],item.get(key,""),normal)
+                    sheet.write_string(row,index[key],item.get(key,""),cell_text)
             if delivery:
                 for key in ("quotationRef","taxRef"):
-                    sheet.write_string(row,index[key],item.get(key,""),normal)
+                    sheet.write_string(row,index[key],item.get(key,""),cell_text)
             if inspection:
                 for key in ("code","po","accepted","invoice"):
-                    sheet.write_string(row,index[key],item.get(key,""),normal)
+                    sheet.write_string(row,index[key],item.get(key,""),cell_text)
                 units[unit]=units.get(unit,Decimal(0))+q
             else:
                 rate=number(item["sale"]) if item.get("sale") else number(item["material"])+number(item["labor"])
                 if internal:
-                    for key in ("material","labor"):sheet.write_number(row,index[key],float(number(item[key])),money)
+                    for key in ("material","labor"):sheet.write_number(row,index[key],float(number(item[key])),cell_money)
                 if internal and not item.get("sale"):
-                    sheet.write_formula(row,index["rate"],f'={letter["material"]}{n}+{letter["labor"]}{n}',money,float(rate))
-                else:sheet.write_number(row,index["rate"],float(rate),money)
+                    sheet.write_formula(row,index["rate"],f'={letter["material"]}{n}+{letter["labor"]}{n}',cell_money,float(rate))
+                else:sheet.write_number(row,index["rate"],float(rate),cell_money)
                 amount=cents(q*rate);subtotal+=amount
-                sheet.write_formula(row,end,f'=ROUND({letter["qty"]}{n}*{letter["rate"]}{n},2)',money,float(amount))
+                sheet.write_formula(row,end,f'=ROUND({letter["qty"]}{n}*{letter["rate"]}{n},2)',cell_money,float(amount))
             row+=1
             for description in descriptions[1:]:
-                sheet.write_string(row,1,description,normal)
+                for col in range(end+1):sheet.write_blank(row,col,None,cell_text)
+                sheet.write_string(row,1,description,cell_text)
                 sheet.set_row(row,min(409,max(20,15*count_lines(description,widths["name"])+4)))
                 row+=1
         last=row;row+=1

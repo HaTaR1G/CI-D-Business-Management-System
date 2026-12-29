@@ -202,6 +202,7 @@ function engineeringDesigner(parent,mode,saved,record){
  const drawingTools=document.createElement('div');drawingTools.className='actions engineering-drawing-tools';preview.append(drawingTools);
  const canvas=document.createElement('canvas');canvas.width=840;canvas.height=640;
  canvas.setAttribute('role','img');canvas.tabIndex=0;preview.append(canvas);
+ const drawingDetails=customerHeading('div','',preview);drawingDetails.className='drawing-data';drawingDetails.hidden=true;
  const formula=customerHeading('code','',preview),assumption=customerHeading('p','',preview);
  const metrics=document.createElement('dl');metrics.className='engineering-metrics';results.append(metrics);
  const outputs={};
@@ -443,6 +444,7 @@ function engineeringDesigner(parent,mode,saved,record){
   for(const button of gated)button.disabled=!result;
   if(!flange)dxfButton.hidden=!result?.blankWidth;
   canvas.toggleAttribute('data-validated',Boolean(result));
+  drawingData(drawingDetails,result,result&&request.parameters);
   if(!flange){
    localize(formula,engineeringShapes[shape.value].formula);
    const note=engineeringShapes[shape.value].note;
@@ -802,7 +804,8 @@ function makeDrawing(canvas,toolbar,getResult,getMode){
  }
  function drawingView(result){
   const [x0,y0,x1,y1]=result.bounds,partW=x1-x0,partH=y1-y0;
-  return {x0,y0,x1,y1,partW,partH,factor:Math.min((canvas.width-205)/partW,(canvas.height-160)/partH)*state.zoom,
+  // Room is left around the part for the dimension on the left and the leader labels on the right.
+  return {x0,y0,x1,y1,partW,partH,factor:Math.min((canvas.width-330)/partW,(canvas.height-190)/partH)*state.zoom,
    middleX:canvas.width/2+state.x,middleY:canvas.height/2+state.y-14,centerX:(x0+x1)/2,centerY:(y0+y1)/2};
  }
  function worldGrid(factor){return 10**Math.ceil(Math.log10(18/factor))}
@@ -963,25 +966,113 @@ function makeDrawing(canvas,toolbar,getResult,getMode){
   if(state.dimensions){
    context.fillStyle=ink;context.font='20px system-ui';context.textAlign='center';
    const span=label('กว้าง × ยาว','Width × length')+'  '+engineeringFormat(partW)+' × '+engineeringFormat(partH)+' mm';
-   const extras=[];
-   if(result.outline.type==='circle')extras.push('Ø '+engineeringFormat(2*result.outline.radius));
-   if(result.opening?.type==='circle')extras.push(label('รูใน Ø','Bore Ø')+' '+engineeringFormat(2*result.opening.radius));
-   if(result.outline.type==='rounded')extras.push('R '+engineeringFormat(result.outline.radius));
-   if(result.pcd)extras.push('PCD '+engineeringFormat(result.pcd));
-   if(mode.parameters.holeMode==='pitch')extras.push('Pitch '+engineeringFormat(mode.parameters.pitch*engineeringMillimetres[mode.parameters.unit]));
-   if(result.holes.length)extras.push(result.holes.length+' × Ø '+engineeringFormat(result.holes[0].radius*2));
-   if(!state.isometric){
-    const y=middleY+partH*factor/2+22,x=middleX-partW*factor/2,z=middleX+partW*factor/2;
-    context.strokeStyle=accent;context.lineWidth=1.5;
-    line(x,y,z,y);line(x,y-8,x,y+8);line(z,y-8,z,y+8);
-    const right=z+22,top=middleY-partH*factor/2,bottom=middleY+partH*factor/2;
-    line(right,top,right,bottom);line(right-8,top,right+8,top);line(right-8,bottom,right+8,bottom);
-   }
+   const stock=[wording(...engineeringMaterials[mode.parameters.material]),
+    wording('หนา ','Thickness ')+engineeringFormat(result.thickness)+' mm',
+    engineeringFormat(result.quantity)+wording(' ชิ้น',' pcs'),
+    wording('น้ำหนักรวม ','Total weight ')+engineeringFormat(result.totalWeight)+' kg'];
+   if(!state.isometric)annotate(context,result,view,mode.parameters,{ink,accent,back:style.backgroundColor,line});
+   context.fillStyle=ink;context.font='20px system-ui';context.textAlign='center';
    context.fillText(span,width/2,height-45,width-26);
-   context.fillText(extras.join('  ·  '),width/2,height-17,width-26);
+   context.fillText(stock.join('  ·  '),width/2,height-17,width-26);
   }
  }
  return draw;
+}
+
+// Dimension values and leader labels on the flat drawing, so the sheet can be read without the side panels.
+function annotate(context,result,view,parameters,{ink,accent,back,line}){
+ const {partW,partH,factor,middleX,middleY,centerX,centerY}=view;
+ const at=(x,y)=>[middleX+(x-centerX)*factor,middleY-(y-centerY)*factor];
+ const left=middleX-partW*factor/2,right=middleX+partW*factor/2;
+ const top=middleY-partH*factor/2,bottom=middleY+partH*factor/2;
+ const number=value=>engineeringFormat(Math.round(value*1000)/1000);
+ const write=(text,x,y,align='center',room)=>{
+  context.textAlign=align;context.lineJoin='round';context.lineWidth=5;context.strokeStyle=back;
+  context.strokeText(text,x,y,room);context.fillStyle=ink;context.fillText(text,x,y,room);
+ };
+ context.save();context.font='19px system-ui';
+ const dimension=()=>{context.strokeStyle=accent;context.lineWidth=1.5};
+ // Overall width below the part and overall height on its left.
+ dimension();
+ line(left,bottom+22,right,bottom+22);line(left,bottom+14,left,bottom+30);line(right,bottom+14,right,bottom+30);
+ line(left-22,top,left-22,bottom);line(left-30,top,left-14,top);line(left-30,bottom,left-14,bottom);
+ write(number(partW),middleX,bottom+16);
+ context.save();context.translate(left-30,middleY);context.rotate(-Math.PI/2);write(number(partH),0,0);context.restore();
+ const notes=[];
+ const circle=(radius,degrees,text)=>notes.push({point:at(radius*Math.cos(degrees*Math.PI/180),radius*Math.sin(degrees*Math.PI/180)),text});
+ const {outline,opening,holes,pcd}=result;
+ if(outline.type==='circle')circle(outline.radius,50,'Ø '+number(2*outline.radius));
+ else if(outline.type==='rounded'&&outline.radius){
+  const inset=outline.radius*(1-Math.SQRT1_2);
+  notes.push({point:at(outline.width/2-inset,outline.height/2-inset),text:'R '+number(outline.radius)});
+ }
+ if(opening?.type==='circle')circle(opening.radius,30,wording('รูใน Ø ','Bore Ø ')+number(2*opening.radius));
+ else if(opening){
+  const points=opening.points||[[opening.width/2,opening.height/2],[-opening.width/2,-opening.height/2]];
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  notes.push({point:at(Math.max(...xs),Math.max(...ys)/2),
+   text:wording('ช่อง ','Opening ')+number(Math.max(...xs)-Math.min(...xs))+' × '+number(Math.max(...ys)-Math.min(...ys))});
+ }
+ if(pcd)circle(pcd/2,10,'PCD '+number(pcd));
+ if(holes.length){
+  const hole=holes.reduce((best,item)=>item.x-item.y>best.x-best.y?item:best);
+  notes.push({point:at(hole.x,hole.y),text:holes.length+' × Ø '+number(hole.radius*2)});
+  // The angle between neighbouring holes, or the pitch along the lower row.
+  if(pcd&&holes.length>1){
+   const radius=Math.min(opening?.radius??pcd/2,pcd/2)*factor*.55;
+   const start=holes[0].angle*Math.PI/180,step=2*Math.PI/holes.length,[cx,cy]=at(0,0);
+   context.strokeStyle='#8795a3';context.lineWidth=1.2;
+   for(const angle of [start,start+step])line(cx,cy,cx+radius*1.12*Math.cos(angle),cy-radius*1.12*Math.sin(angle));
+   context.beginPath();context.arc(cx,cy,radius,-start-step,-start);context.stroke();
+   const mid=start+step/2;
+   write(number(360/holes.length)+'°',cx+(radius+24)*Math.cos(mid),cy-(radius+24)*Math.sin(mid)+7);
+  }else if(parameters.holeMode==='pitch'&&holes.length>2){
+   const [ax,ay]=at(holes[0].x,holes[0].y),[bx]=at(holes[1].x,holes[1].y),y=ay-26;
+   dimension();line(ax,y,bx,y);line(ax,y-6,ax,ay-8);line(bx,y-6,bx,ay-8);
+   write('P '+number(Math.abs(holes[1].x-holes[0].x)),(ax+bx)/2,y-6);
+  }
+ }
+ notes.sort((a,b)=>a.point[1]-b.point[1]);
+ const column=Math.min(right+34,context.canvas.width-150);
+ const first=Math.max(34,top+8),gap=Math.max(34,(Math.max(bottom,first+120)-first)/Math.max(1,notes.length));
+ notes.forEach(({point:[x,y],text},index)=>{
+  const labelY=first+gap*(index+.5);
+  context.strokeStyle='#8795a3';context.lineWidth=1.2;
+  line(x,y,column,labelY);line(column,labelY,column+14,labelY);
+  context.fillStyle=ink;context.beginPath();context.arc(x,y,3,0,Math.PI*2);context.fill();
+  write(text,column+19,labelY+6,'left',context.canvas.width-column-25);
+ });
+ context.restore();
+}
+// The drawing's data block: every size in words, then where each hole centre goes.
+function drawingData(parent,result,parameters){
+ parent.replaceChildren();parent.hidden=!result;
+ if(!result)return;
+ const rows=(result.specification||[]).map(([th,en,value])=>[[th,en],value]);
+ if(!result.specification){
+  for(const [key,value] of Object.entries(parameters.dimensions||{}))
+   rows.push([engineeringDimensions[key],key==='angle'?value+'°':value+' '+parameters.unit]);
+ }
+ rows.push([['วัสดุ','Material'],engineeringMaterials[parameters.material]],
+  [['ความหนา','Thickness'],engineeringFormat(result.thickness)+' mm'],
+  [['จำนวน','Quantity'],engineeringFormat(result.quantity)],
+  [['น้ำหนักต่อชิ้น','Weight per piece'],engineeringFormat(result.weight)+' kg']);
+ customerHeading('h4',['รายละเอียดแบบ','Drawing details'],parent);
+ const list=customerHeading('dl','',parent);
+ for(const [title,value] of rows){
+  const pair=customerHeading('div','',list);customerHeading('dt',title,pair);
+  customerHeading('dd',Array.isArray(value)?value:String(value),pair);
+ }
+ if(!result.holes?.length)return;
+ const block=customerHeading('details','',parent);block.open=result.holes.length<=12;
+ customerHeading('summary',['ตำแหน่งศูนย์รู (mm)','Hole centres (mm)'],block);
+ const grid=customerHeading('table','',block),head=grid.createTHead().insertRow();
+ for(const title of [['รู','No.'],['X','X'],['Y','Y']])customerHeading('th',title,head).scope='col';
+ const body=grid.createTBody();
+ result.holes.forEach((hole,index)=>{
+  const row=body.insertRow();
+  for(const value of [index+1,engineeringFormat(hole.x),engineeringFormat(hole.y)])row.insertCell().textContent=value;
+ });
 }
 
 function middle(size,pan){return size/2+pan}

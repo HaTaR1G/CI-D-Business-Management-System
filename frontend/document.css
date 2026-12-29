@@ -22,6 +22,11 @@ body.preview[data-paper=landscape] #quote{font-size:calc(var(--document-size,10.
 .quotation-sheet .qtable th{border-color:#cc8d67;background:var(--paper-tint);color:#6d3618}
 .quotation-sheet .qtable td{border-color:var(--paper-rule)}
 .quotation-sheet .qtable td.group{background:#f3eeea;color:#594539}
+/* One ruled form: every column keeps its lines from the heading down to the totals. */
+.quotation-sheet .qtable{border-collapse:collapse}
+.quotation-sheet .qtable th{border:1px solid #cc8d67}
+.quotation-sheet .qtable td{border:1px solid #d9cabd}
+.quotation-sheet .qtable .blank-row td{padding-block:0}
 .quotation-sheet .qtable .continuation-row td{border-top:0}
 .quotation-sheet .qtable td.document-amount{white-space:nowrap;overflow-wrap:normal;text-align:right;font-variant-numeric:tabular-nums}
 .quotation-sheet .document-amount span{display:inline-block}

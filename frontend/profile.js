@@ -34,7 +34,7 @@ function renderIdentity(){
  const node=el('userIdentity');
  const portrait=document.createElement('span');portrait.className='nav-avatar';portrait.setAttribute('aria-hidden','true');
  paintAvatar(portrait,profileData.avatar);
- node.replaceChildren(portrait,document.createTextNode(profileData.fullName+' · '+roleLabel(identity.role)+' · v'+identity.version));
+ node.replaceChildren(portrait,document.createTextNode(profileData.fullName+' · '+roleLabel(identity.role)+' · v'+identity.version+' '+identity.stage));
  const tab=el('sideNav').querySelector('[data-view=profile]');
  if(tab)paintProfileNav(tab);
 }

@@ -4,6 +4,17 @@ from io import BytesIO
 from pypdf import PdfReader
 
 
+# Every sheet keeps its table to the totals (or the foot of the paper) and stays one page tall.
+RULED="""()=>[...document.querySelectorAll('.quotation-sheet')].every(sheet=>{
+    const table=sheet.querySelector(':scope>.qtable'),footer=sheet.querySelector(':scope>.document-footer');
+    const end=footer?footer.offsetTop:sheet.offsetHeight-parseFloat(getComputedStyle(sheet).paddingBottom);
+    const gap=end-table.offsetTop-table.offsetHeight;
+    return gap>=-1&&gap<=30&&sheet.offsetHeight<=Math.ceil(parseFloat(getComputedStyle(sheet).minHeight))&&
+        [...table.rows].every(row=>row.cells[0].colSpan>1||row.cells.length===table.tHead.rows[0].cells.length)&&
+        getComputedStyle(table.tHead.rows[0].cells[0]).borderLeftStyle==='solid';
+})"""
+
+
 def show_preview(user,document,orientation):
     user.evaluate("""([doc,orientation])=>{
         data=withPreparer(doc);el('orientation').value=orientation;setOrientation();
@@ -57,11 +68,13 @@ def exercise(user,post,fixture):
                 return Math.abs(summary.right-footer.getBoundingClientRect().right)<1&&
                     getComputedStyle(totals).textAlign==='right'&&gap>=0&&gap<28;
             }"""),(kind,orientation)
+            assert user.evaluate(RULED),(kind,orientation)
         many={**case,"items":case["items"]*13}
         show_preview(user,many,"landscape")
         assert user.locator(".quotation-sheet").count()>1,kind
         assert user.locator(".closing").count()==user.locator(".signatures").count()==1,kind
         assert user.locator(".quotation-sheet").last.locator(".document-footer > .closing").count()==1,kind
+        assert user.evaluate(RULED),kind
     for orientation in ("portrait","landscape"):
         show_preview(user,{**doc,"docType":"quotation"},orientation)
         assert user.evaluate("""()=>{

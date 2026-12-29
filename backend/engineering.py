@@ -198,6 +198,68 @@ def hole_centres(data,scale,bounds):
     return [(x+i*pitch,y,start) for y in (y0+offset,y1-offset) for i in range(count)],0
 
 
+def millimetres(value):
+    text=f"{value:.3f}".rstrip("0").rstrip(".")
+    return "0" if text in ("","-0") else text
+
+
+def specification(data,scale,shape,path,inner,holes,pcd):
+    """What a workshop reads off the drawing, as (Thai, English, value) rows in millimetres."""
+    mm=millimetres
+    x0,y0,x1,y1=shape.bounds
+    rows=[("ขนาดรวม กว้าง × ยาว","Overall width × length",f"{mm(x1-x0)} × {mm(y1-y0)} mm")]
+    round_outside=path["type"]=="circle"
+    round_inside=bool(inner) and inner[1]["type"]=="circle"
+    if round_outside:
+        rows.append(("Ø วงนอก","Outer Ø",f"{mm(2*path['radius'])} mm"))
+    elif path["type"]=="rounded" and path["radius"]:
+        rows.append(("รัศมีมุม","Corner radius",f"R {mm(path['radius'])} mm"))
+    elif data.get("shape")=="polygon":
+        rows.append(("จำนวนด้าน","Sides",str(int(float(data["sides"])))))
+    if inner:
+        if round_inside:
+            rows.append(("Ø รูใน","Bore Ø",f"{mm(2*inner[1]['radius'])} mm"))
+        else:
+            a,b,c,d=inner[0].bounds
+            rows.append(("ช่องเปิด กว้าง × ยาว","Opening width × length",f"{mm(c-a)} × {mm(d-b)} mm"))
+        border=(path["radius"]-inner[1]["radius"] if round_outside and round_inside
+                else float(data.get("flangeWidth") or 0)*scale)
+        if border:
+            rows.append(("ความกว้างหน้าแปลน","Flange width",f"{mm(border)} mm"))
+    if not holes:
+        return rows
+    first=holes[0]
+    rows.append(("รูเจาะ","Drill holes",f"{len(holes)} × Ø {mm(2*first['radius'])} mm"))
+    if first["travel"]:
+        rows.append(("ความยาวสล็อต","Slot length",f"{mm(first['travel']+2*first['radius'])} mm"))
+    if pcd:
+        rows.append(("วงศูนย์กลางรู PCD","Pitch circle PCD",f"{mm(pcd)} mm"))
+        if len(holes)>1:
+            rows.append(("มุมระหว่างรู","Angle between holes",f"{mm(360/len(holes))}°"))
+            rows.append(("ระยะศูนย์รูถึงศูนย์รู","Adjacent hole centres",f"{mm(pcd*math.sin(math.pi/len(holes)))} mm"))
+        rows.append(("มุมรูแรก","First hole angle",f"{mm(first['angle'])}°"))
+    elif data.get("holeMode")=="pitch":
+        rows.append(("ระยะ Pitch","Pitch",f"{mm(float(data['pitch'])*scale)} mm"))
+        rows.append(("ระยะระหว่างแถว","Row spacing",f"{mm(abs(holes[-1]['y']-first['y']))} mm"))
+        rows.append(("ศูนย์รูถึงขอบ","Row offset",f"{mm(float(data['holeOffset'])*scale)} mm"))
+    # Material left between each hole (or slot) and the nearest edge.
+    outside_gap,inside_gap=[],[]
+    for hole in holes:
+        radians=math.radians(hole["angle"])
+        dx,dy=hole["travel"]/2*math.cos(radians),hole["travel"]/2*math.sin(radians)
+        ends=[(hole["x"]-dx,hole["y"]-dy),(hole["x"]+dx,hole["y"]+dy)]
+        axis=LineString(ends) if hole["travel"] else Point(hole["x"],hole["y"])
+        outside_gap.append((path["radius"]-max(math.hypot(*end) for end in ends) if round_outside
+                            else shape.boundary.distance(axis))-hole["radius"])
+        if inner:
+            inside_gap.append((Point(0,0).distance(axis)-inner[1]["radius"] if round_inside
+                               else inner[0].distance(axis))-hole["radius"])
+    rows.append(("เนื้อจากรูถึงขอบนอก","Hole to outer edge",f"{mm(min(outside_gap))} mm"))
+    if inside_gap:
+        rows.append(("เนื้อจากรูถึงช่องเปิด","Hole to opening",f"{mm(min(inside_gap))} mm"))
+    return rows
+
+
 def flange(data):
     if not isinstance(data,dict) or not isinstance(data.get("unit"),str) or data["unit"] not in UNITS:
         raise ValueError("Invalid drawing units")
@@ -269,7 +331,8 @@ def flange(data):
     if pcd and len(holes)>1:
         result["holeSpacing"]=pcd*math.sin(math.pi/len(holes))
     return {**result,"bounds":shape.bounds,"outline":outer_path,"opening":inner[1] if inner else None,
-            "holes":holes,"pcd":pcd}
+            "holes":holes,"pcd":pcd,
+            "specification":specification(data,scale,shape,outer_path,inner,holes,pcd)}
 
 
 def area(data):

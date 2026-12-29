@@ -19,7 +19,7 @@ def configure():
 
 
 def status(browser,db):
-    from .management import VERSION,SCHEMA_VERSION
+    from .management import STAGE,VERSION,SCHEMA_VERSION
     from .maintenance import status as backup_status
     from .secondary_backup import status as secondary_status
     cert=database.HOME_DIR/"network"/"server.pem"
@@ -40,7 +40,7 @@ def status(browser,db):
         schema_version=None
     backup=backup_status()
     usage=shutil.disk_usage(database.HOME_DIR)
-    return {"version":VERSION,"schemaVersion":schema_version,"databaseReady":schema_version==SCHEMA_VERSION,
+    return {"version":VERSION,"stage":STAGE,"schemaVersion":schema_version,"databaseReady":schema_version==SCHEMA_VERSION,
             "pdfAvailable":available,
             "certificateExpires":expires,"certificateDays":days,"certificateWarning":days is not None and days<=60,
             "backup":backup,"secondaryBackup":secondary_status(backup),

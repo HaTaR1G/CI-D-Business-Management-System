@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 from win32api import GetFileVersionInfo
 
 from backend import auth, database, server
-from backend.version import APP_NAME
+from backend.version import APP_NAME, STAGE
 from tests.visual import capture, review_pages
 
 
@@ -60,14 +60,14 @@ def exercise(exe,root,local):
             response=page.goto(url+"/launch/"+launch["token"])
             assert response.headers["x-cid-version"]==expected
             assert page.title().endswith(APP_NAME)
-            assert page.locator(".app-name").inner_text()==APP_NAME
+            assert page.locator(".app-name").inner_text().split()==(APP_NAME+" "+STAGE).split()
             capture(page,"packaged-login")
             page.fill("#username",name)
             page.fill("#password",secret)
             page.locator("form button").click()
             page.wait_for_selector("#userIdentity:not(:empty)")
             assert page.title()==APP_NAME
-            assert page.locator(".app-topbar .app-name").inner_text()==APP_NAME
+            assert page.locator(".app-topbar .app-name").inner_text().split()==(APP_NAME+" "+STAGE).split()
             assert page.request.get(url+"/api/me").json()["version"]==expected
             from tests.browser import check_backup_dialog
             check_backup_dialog(page)

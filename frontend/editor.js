@@ -273,6 +273,30 @@ function showDocument(internal=false){
   paginateQuotation();
   window.scrollTo(0,0);el('back').focus();
 }
+// Rule each sheet from its last item down to the totals, so the paper reads as one form.
+function ruleDocumentSheets(sheets,capacity,table){
+  const rowHeight=26,spare=6;
+  for(const sheet of sheets){
+    const footer=sheet.querySelector(':scope>.document-footer');
+    let grid=sheet.querySelector(':scope>.qtable');
+    if(!grid){
+      grid=table.cloneNode(false);grid.append(table.tHead.cloneNode(true));grid.createTBody();
+      sheet.insertBefore(grid,footer);
+    }
+    const end=footer?footer.offsetTop:sheet.offsetHeight-parseFloat(getComputedStyle(sheet).paddingBottom);
+    const free=end-grid.offsetTop-grid.offsetHeight-spare;
+    if(free<8)continue;
+    const count=Math.max(1,Math.floor(free/rowHeight));
+    for(let number=0;number<count;number++){
+      const row=grid.tBodies[0].insertRow();
+      row.className='blank-row';row.style.height=free/count+'px';row.setAttribute('aria-hidden','true');
+      for(let column=0;column<table.tHead.rows[0].cells.length;column++)row.insertCell();
+    }
+    // A sheet must never grow past the paper, or the printer adds a page.
+    while(sheet.offsetHeight>capacity&&grid.tBodies[0].lastElementChild?.className==='blank-row')
+      grid.tBodies[0].lastElementChild.remove();
+  }
+}
 // Lay out physical sheets so the terms and signatures occur once, on the final sheet.
 function splitDescription(row){
   const col=row.dataset.splittable==='true'?0:1;
@@ -391,9 +415,9 @@ function paginateQuotation(){
       if(sheet.offsetHeight>capacity){body.append(...move);break}
       closingItems++;
     }
-    if(!closingRows.rows.length)closingTable.remove();
   }
   const sheets=Array.from(quote.children);
+  ruleDocumentSheets(sheets,capacity,table);
   sheets.forEach((page,index)=>{
     const marker=document.createElement('small');
     marker.className='sheet-number';

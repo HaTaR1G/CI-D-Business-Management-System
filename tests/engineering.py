@@ -617,6 +617,19 @@ def check_drilling(page):
     print("PASS Pitch and custom XY, editable coordinates, invalid geometry blocked, PCD retained",flush=True)
 
 
+def check_drawing_details(page):
+    """The drawing lists its own sizes and every hole centre under the canvas."""
+    page.locator("[data-engineering-tab=flange]").click()
+    page.locator(".engineering-grid canvas[data-validated]").wait_for()
+    page.select_option("[name=holeMode]","pcd")
+    data=page.locator(".drawing-data")
+    data.locator("tbody tr").first.wait_for()
+    text=data.inner_text()
+    holes=data.locator("tbody tr").count()
+    assert "PCD" in text and " × Ø " in text and holes>1,text
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
+
 def check_engineering_layout(page,prefix="source"):
     from tests.visual import capture, check_icons
     previous=page.locator("body").get_attribute("data-button-mode")
@@ -634,6 +647,7 @@ def check_engineering_layout(page,prefix="source"):
     assert page.locator(".engineering-inputs>button[data-symbol]").evaluate("node=>getComputedStyle(node).fontSize==='0px'")
     page.locator(".engineering-task-actions").scroll_into_view_if_needed()
     capture(page,prefix+"-engineering-action-icons")
+    check_drawing_details(page)
     page.locator("[data-engineering-tab=library]").click()
     library=page.locator(".engineering-library")
     search=library.locator('input[type="search"]')

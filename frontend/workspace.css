@@ -501,3 +501,15 @@ body[data-button-mode=icon] .engineering-drawing .engineering-drawing-tools{grid
  body[data-button-mode=icon] .engineering-results .engineering-task-actions{display:flex;flex-wrap:wrap}
  body[data-button-mode=icon] .engineering-task-actions button{min-width:52px}
 }
+/* Drawing data block under the canvas: every size in words, then each hole centre. */
+.drawing-data h4{margin:.75rem 0 .4rem}
+.drawing-data dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));margin:0;border-block-start:1px solid var(--edge);border-inline-start:1px solid var(--edge)}
+.drawing-data dl>div{display:flex;justify-content:space-between;gap:.6rem;padding:.3rem .55rem;border-block-end:1px solid var(--edge);border-inline-end:1px solid var(--edge);font-size:.83rem}
+.drawing-data dt{color:var(--muted)}.drawing-data dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums;text-align:end}
+.drawing-data summary{cursor:pointer;margin-block:.6rem .35rem;font-size:.85rem}
+.drawing-data table{width:100%;min-width:0;font-size:.82rem;font-variant-numeric:tabular-nums}
+.drawing-data :is(th,td){padding:.22rem .55rem;border:1px solid var(--edge);text-align:right}
+/* A drawing panel taller than the window scrolls inside itself while it stays in view. */
+@media(min-width:1151px) and (min-height:780px){
+ .engineering-drawing:not(:fullscreen){max-height:calc(100dvh - var(--header-offset,80px) - 20px);overflow:auto}
+}

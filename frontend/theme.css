@@ -226,3 +226,4 @@
 @media screen{summary{min-height:24px}}
 /* The signed-in line under the card waits for the page instead of jumping while it loads. */
 #workspace[aria-busy=true]~.session-strip{visibility:hidden}
+.app-stage{display:inline-block;padding:0 .45em;border:1px solid var(--accent);border-radius:999px;color:var(--accent);font-size:.72em;font-weight:700;line-height:1.5;white-space:nowrap}

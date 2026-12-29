@@ -165,6 +165,34 @@ def schedule(name,result,language,reference=""):
     return sink.getvalue()
 
 
+def callouts(result):
+    """Leader labels for the printed drawing: (anchor x, anchor y, text) in drawing millimetres."""
+    def mm(value):
+        return f"{value:.3f}".rstrip("0").rstrip(".")
+    outline,opening,holes=result["outline"],result["opening"],result["holes"]
+    notes=[]
+    def on_circle(radius,degrees,text):
+        angle=math.radians(degrees)
+        notes.append((radius*math.cos(angle),radius*math.sin(angle),text))
+    if outline["type"]=="circle":
+        on_circle(outline["radius"],50,"Ø "+mm(2*outline["radius"]))
+    elif outline["type"]=="rounded" and outline["radius"]:
+        inset=outline["radius"]*(1-math.cos(math.pi/4))
+        notes.append((outline["width"]/2-inset,outline["height"]/2-inset,"R "+mm(outline["radius"])))
+    if opening and opening["type"]=="circle":
+        on_circle(opening["radius"],30,"Ø "+mm(2*opening["radius"]))
+    elif opening:
+        half_w,half_h=opening.get("width",0)/2,opening.get("height",0)/2
+        xs,ys=zip(*(opening.get("points") or [(half_w,half_h),(-half_w,-half_h)]))
+        notes.append((max(xs),max(ys)/2,mm(max(xs)-min(xs))+" × "+mm(max(ys)-min(ys))))
+    if result["pcd"]:
+        on_circle(result["pcd"]/2,10,"PCD "+mm(result["pcd"]))
+    if holes:
+        hole=max(holes,key=lambda item:item["x"]-item["y"])
+        notes.append((hole["x"],hole["y"],f"{len(holes)} × Ø {mm(2*hole['radius'])}"))
+    return sorted(notes,key=lambda note:-note[1])
+
+
 def vector(result):
     x0,y0,x1,y1=result["bounds"]
     gap=max(x1-x0,y1-y0)*.16
@@ -199,18 +227,44 @@ def vector(result):
             body.append(f'<circle cx="{x}" cy="{y}" r="{r}" stroke="#b04725"/>')
     for a,b,c,d in [(x0,(-y0-y1)/2,x1,(-y0-y1)/2),((x0+x1)/2,-y1,(x0+x1)/2,-y0)]:
         body.append(f'<line x1="{a}" y1="{b}" x2="{c}" y2="{d}" stroke="#84919c" stroke-dasharray="{span*.02}"/>')
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0-gap} {-y1-gap} {width+2*gap} {height+2*gap}" '
+    # Overall height on the left, leader labels in a column on the right.
+    left,font=x0-gap*.45,span*.048
+    body.append(f'<g stroke="#b04725"><path d="M {left} {-y1} V {-y0} M {left-span*.02} {-y1} h {span*.04} '
+                f'M {left-span*.02} {-y0} h {span*.04}"/></g>'
+                f'<text transform="translate({left-span*.025} {-(y0+y1)/2}) rotate(-90)" fill="#263440" '
+                f'font-size="{font}" text-anchor="middle">{height:.3f} mm</text>')
+    notes=callouts(result)
+    column=x1+span*.09
+    for number,(ax,ay,text) in enumerate(notes):
+        y=-y1+height*(number+.5)/len(notes)
+        body.append(f'<path d="M {ax} {-ay} L {column} {y} h {span*.03}" stroke="#84919c"/>'
+                    f'<circle cx="{ax}" cy="{-ay}" r="{span*.006}" fill="#263440" stroke="none"/>'
+                    f'<text x="{column+span*.045}" y="{y+font*.35}" fill="#263440" stroke="none" '
+                    f'font-size="{font}">{escape(text)}</text>')
+    right=span*.55
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0-gap} {-y1-gap} {width+gap+right} {height+2*gap}" '
             f'fill="none" stroke-width="{span*.0025}">{"".join(body)}'
-            f'<text x="{(x0+x1)/2}" y="{-y0+gap*.55}" fill="#263440" font-size="{span*.035}" '
+            f'<text x="{(x0+x1)/2}" y="{-y0+gap*.6}" fill="#263440" stroke="none" font-size="{font}" '
             f'text-anchor="middle">{width:.3f} × {height:.3f} mm</text></svg>')
 
 
 def report(name,result,language,reference=""):
-    rows="".join(f"<tr><th>{x[language=='en']}</th><td>{result[k]:,.6f}</td></tr>" for k,x in metrics(result))
+    english=language=='en'
+    rows="".join(f"<tr><th>{x[english]}</th><td>{result[k]:,.6f}</td></tr>" for k,x in metrics(result))
     geometry=vector(result) if "outline" in result else ""
+    details=""
+    if result.get("specification"):
+        details=("<h2>"+("Drawing details" if english else "รายละเอียดแบบ")+"</h2><table>"+"".join(
+            f"<tr><th>{escape(row[english])}</th><td>{escape(row[2])}</td></tr>" for row in result["specification"])+"</table>")
+    if result.get("holes"):
+        details+=("<h2>"+("Hole centres (mm)" if english else "ตำแหน่งศูนย์รู (mm)")+"</h2><table><tr><th>No.</th>"
+                  "<td>X</td><td>Y</td></tr>"+"".join(
+            f"<tr><th>{number}</th><td>{hole['x']:,.3f}</td><td>{hole['y']:,.3f}</td></tr>"
+            for number,hole in enumerate(result["holes"],1))+"</table>")
     return f"""<!DOCTYPE html><html lang="{language}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <style>@page{{size:A4;margin:12mm}}body{{font:12pt 'Leelawadee UI',Tahoma,sans-serif;color:#263440}}
-h1{{font-size:20pt;border-top:4px solid #df702f;padding-top:12px}}svg{{width:100%;max-height:340px}}
+h1{{font-size:20pt;border-top:4px solid #df702f;padding-top:12px}}svg{{width:100%;max-height:420px}}
+h2{{font-size:13pt;margin:14px 0 4px}}tr{{break-inside:avoid}}
 table{{width:100%;border-collapse:collapse}}th,td{{padding:4px 10px;border-bottom:1px solid #dfdbd8}}
 th{{text-align:left}}td{{text-align:right}}</style>
-<h1>{escape(name)}</h1><p>{escape(reference)}</p>{geometry}<table>{rows}</table></html>"""
+<h1>{escape(name)}</h1><p>{escape(reference)}</p>{geometry}{details}<h2>{"Material summary" if english else "สรุปวัสดุ"}</h2><table>{rows}</table></html>"""

@@ -166,7 +166,7 @@ async function systemPage(){
   parent.append(node);return node;
  };
  const top=block(view,'div','health-meta');
- block(top,'strong','',['เครื่องกลาง · v'+info.version,'Central host · v'+info.version]);
+ block(top,'strong','',['เครื่องกลาง · v'+info.version+' '+info.stage,'Central host · v'+info.version+' '+info.stage]);
  const stamp=hostTime(info.checkedAt);
  block(top,'span','',['ตรวจเมื่อ '+stamp[0],'Checked '+stamp[1]]);
  const metrics=block(view,'div','health-metrics');

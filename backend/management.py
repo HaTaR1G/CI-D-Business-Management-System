@@ -4,7 +4,7 @@ import re
 import uuid
 from datetime import datetime, time, timedelta, timezone
 from . import database, auth, customers, document_settings, employees, engineering_library, identities, lifecycle, pagination, workflow, profiles
-from .version import VERSION
+from .version import STAGE, VERSION
 from . import business, business_reports, payroll
 
 SCHEMA_VERSION=12
@@ -167,7 +167,7 @@ def get(path,db,user,page=None):
             c.execute(f"SELECT name,payload FROM app_settings WHERE name IN ({m},{m})",(mode_key,workflow.LEDGER_KEY))
             values={name:json.loads(payload) for name,payload in c.fetchall()}
             return {k:user[k] for k in ("id","username","role","legacyUsername","legacyUnscoped","canSign")} | {
-                "version":VERSION,"buttonMode":values.get(mode_key),
+                "version":VERSION,"stage":STAGE,"buttonMode":values.get(mode_key),
                 "canChangeCustomerStatus":customers.can_change_status(user),
                 "documentGeneration":values.get(workflow.LEDGER_KEY,{}).get("generation","")}
         if path=="/api/company-info":return settings(c)
