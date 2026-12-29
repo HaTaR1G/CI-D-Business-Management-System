@@ -9,7 +9,7 @@ from backend.payroll import references
 
 
 def check_exports(user, ceo, admin, get, post, code, employee, month):
-    """Printed and Excel copies: real values, one page each, pay only for those allowed to see it."""
+    """Printed and Excel copies: real values, one page each, pay only when it is asked for."""
     job = dict(month=month,employee="",layout="slips",format="xlsx",language="th",money=True)
 
     def export(page, **changes):
@@ -22,7 +22,7 @@ def check_exports(user, ceo, admin, get, post, code, employee, month):
     def values(sheets):
         return [cell for sheet in sheets for row in sheet.iter_rows(values_only=True) for cell in row if cell is not None]
 
-    assert export(user).status == 403
+    assert 525.02 in values(book(export(user,employee=employee)))
     for bad in (dict(month="2028-13"),dict(layout="all"),dict(format="csv"),dict(money="yes"),dict(extra=1),
                 dict(employee="x"),dict(employee=employee,layout="team"),dict(month="2029-01")):
         assert export(admin,**bad).status == 400, bad
@@ -59,6 +59,41 @@ def check_exports(user, ceo, admin, get, post, code, employee, month):
     assert not any("525" in e["reference"] or "350" in e["reference"] for e in entries)
 
 
+def check_icon_only(page, code):
+    """Icon-only mode leaves no words on any attendance button, and no two commands share a picture."""
+    previous = page.locator("body").get_attribute("data-button-mode")
+    page.evaluate("document.body.dataset.buttonMode='icon'")
+
+    def check(scope):
+        found = page.evaluate("""scope=>[...document.querySelector(scope).querySelectorAll('button[data-symbol]')]
+            .filter(button=>button.getClientRects().length).map(button=>({symbol:button.dataset.symbol,
+            name:button.getAttribute('aria-label')||'',size:getComputedStyle(button).fontSize,
+            repeats:Boolean(button.closest('[data-page=payroll]')&&!button.closest('.payroll-toolbar'))}))""", scope)
+        assert found and all(b["size"] == "0px" and b["name"] for b in found), (scope, found)
+        # Below the month bar, row commands repeat per person and the pager steps pages, not months.
+        commands = [b["symbol"] for b in found if not b["repeats"]]
+        assert len(commands) == len(set(commands)), (scope, commands)
+
+    content = page.locator("[data-page=payroll]")
+    for width in (1366, 390, 320):
+        page.set_viewport_size({"width":width,"height":860})
+        check("[data-page=payroll]")
+        for opener, dialog_class in ((content.locator(f'[data-payroll-employee="{code}"] button[data-symbol=edit]'),
+                                      ".payroll-dialog"),
+                                     (content.locator(".payroll-toolbar button.primary"), ".payroll-team-dialog"),
+                                     (content.locator(".payroll-toolbar button[data-symbol=print]"),
+                                      ".payroll-export-dialog")):
+            opener.click()
+            expect(page.locator(dialog_class)).to_be_visible()
+            check(dialog_class)
+            assert page.locator(dialog_class).evaluate("node=>node.scrollWidth<=node.clientWidth"), (width, dialog_class)
+            page.locator(dialog_class+" header button[autofocus]").click()
+            expect(page.locator(dialog_class)).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), width
+    page.set_viewport_size({"width":1366,"height":860})
+    page.evaluate("mode=>document.body.dataset.buttonMode=mode", previous)
+
+
 def exercise(user, ceo, admin, get, post):
     code = "QA-PAYROLL"
     created = post(admin,"employees",dict(action="create",id=None,revision=0,code=code,
@@ -71,25 +106,25 @@ def exercise(user, ceo, admin, get, post):
     monthly = dict(mode="monthly",rate="30000",baseDays=25)
     assert get(user,"payroll?month=2028-13").status == 400
     assert get(user,"payroll?month=2028-02&employee=invalid").status == 400
-    assert "wage" not in get(user,path).json()
+    assert get(user,path).json()["wage"] is None
     assert get(admin,path).json()["unrecorded"] == 29
 
     entry = dict(employee=employee,month=month,revision=0,
                  attendance={"1":"worked","2":"half","3":"paid_leave","4":"leave","5":"absent","29":"worked"})
-    assert post(user,"payroll",{**entry,"wage":daily}).status == 403
     assert post(user,"payroll",{**entry,"attendance":{"30":"worked"}}).status == 400
     assert post(user,"payroll",{**entry,"attendance":{"1":"unknown"}}).status == 400
     assert post(user,"payroll",{**entry,"month":"2027-02"}).status == 400
     saved = post(user,"payroll",entry).json()
     assert saved["workedDays"] == 2.5 and saved["payDays"] == 3.5 and saved["revision"] == 1
     assert saved["unrecorded"] == 23 and saved["counts"]["absent"] == 1
-    assert "wage" not in saved and "amountCents" not in saved
+    assert saved["wage"] is None and saved["amountCents"] is None
     assert post(user,"payroll",entry).json() == saved
     changes = {**entry,"attendance":{"1":"half"}}
     assert post(ceo,"payroll",changes).status == 409
 
     priced = {**entry,"revision":1,"wage":daily}
-    day_result = post(ceo,"payroll",priced)
+    # A standard account sets pay like an Administrator or the CEO.
+    day_result = post(user,"payroll",priced)
     assert day_result.ok and day_result.json()["amountCents"] == 122504
     assert post(ceo,"payroll",priced).json() == day_result.json()
     priced.update(revision=2,wage=monthly)
@@ -97,8 +132,8 @@ def exercise(user, ceo, admin, get, post):
     assert result.ok and result.json()["amountCents"] == 420000
     assert post(admin,"payroll",{**priced,"revision":3,"wage":{**monthly,"baseDays":30}}).status == 400
 
-    private = get(user,f"payroll?month={month}&q={code}").json()["items"][0]
-    assert private["workedDays"] == 2.5 and "wage" not in private and "amountCents" not in private
+    listed = get(user,f"payroll?month={month}&q={code}").json()["items"][0]
+    assert listed["workedDays"] == 2.5 and listed["amountCents"] == 420000 and listed["wage"]["rateCents"] == 3000000
     assert get(admin,path.replace(month,"2028-03")).json()["amountCents"] is None
     entries = get(admin,"audit").json()
     assert sum(e["action"]=="payroll.attendance" and e["reference"].startswith(code) for e in entries) == 1
@@ -153,11 +188,11 @@ def exercise(user, ceo, admin, get, post):
     assert after["wage"]["rateCents"] == 35001 and after["amountCents"] == 52502
     offered = get(admin,march.replace(team_month,"2028-04")).json()
     assert offered["wage"] is None and offered["previousWage"] == dict(month=team_month,mode="daily",rateCents=35001,baseDays=None)
-    assert "previousWage" not in get(user,march.replace(team_month,"2028-04")).json()
+    assert get(user,march.replace(team_month,"2028-04")).json()["previousWage"] == offered["previousWage"]
     money = get(ceo,f"payroll?month={team_month}&q={code}").json()["totals"]
     assert money["amountCents"] == 52502 and money["workedDays"] == 1.5 and money["recorded"] == 1
     plain = get(user,f"payroll?month={team_month}&q={code}").json()["totals"]
-    assert not {"amountCents","unpriced","overBase"} & plain.keys() and plain["workedDays"] == 1.5
+    assert plain["amountCents"] == 52502 and plain["workedDays"] == 1.5
 
     check_exports(user,ceo,admin,get,post,code,employee,team_month)
 
@@ -174,7 +209,7 @@ def exercise(user, ceo, admin, get, post):
         return dialog
 
     dialog = open_month(user)
-    expect(dialog.locator(".payroll-rates")).to_have_count(0)
+    expect(dialog.locator(".payroll-rates")).to_have_count(1)
     dialog.locator('.payroll-palette .payroll-chip[data-attendance="half"]').click()
     dialog.locator('.payroll-day[data-day="6"]').click()
     dialog.locator(".language-switch summary").click()
@@ -228,7 +263,7 @@ def exercise(user, ceo, admin, get, post):
     user.locator("#sideNav [data-view=payroll]").click()
     user.locator("[data-page=payroll] .payroll-toolbar button[data-symbol=print]").click()
     expect(user.locator(".payroll-export-dialog")).to_be_visible()
-    expect(user.locator(".payroll-money-option")).to_have_count(0)
+    expect(user.locator(".payroll-money-option input")).to_be_checked()
     user.locator(".payroll-export-dialog header button[autofocus]").click()
 
     content.locator("input[type=month]").fill("2028-04")
@@ -240,6 +275,8 @@ def exercise(user, ceo, admin, get, post):
     assert dialog.locator(".payroll-rates input").first.input_value() == "350.01"
     dialog.locator("header button[autofocus]").click()
     expect(dialog).to_have_count(0)
+
+    check_icon_only(admin, code)
 
     content.locator("input[type=month]").fill(team_month)
     content.locator(".payroll-toolbar button.primary").click()
@@ -263,4 +300,4 @@ def exercise(user, ceo, admin, get, post):
     assert admin.locator(".payroll-dialog").evaluate("node=>node.scrollWidth<=node.clientWidth")
     admin.locator(".payroll-dialog header button[autofocus]").click()
     admin.set_viewport_size({"width":1366,"height":860})
-    print("PASS payroll on MySQL: leap-month calendar, wages and rounding, private rates, conflicts, duplicate retries, audit, team day sheet, rate reuse, bilingual calendar UI, and PDF/Excel export with role-limited pay",flush=True)
+    print("PASS payroll on MySQL: leap-month calendar, wages and rounding, rates, conflicts, duplicate retries, audit, team day sheet, rate reuse, bilingual calendar UI, pay for every role, icon-only buttons, and PDF/Excel export",flush=True)

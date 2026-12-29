@@ -95,7 +95,8 @@ let loadButtonMode;
     cost:'M2 5h20v8 M2 5v12h9 M14.5 11a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M15 18h7',
     payment:'M2 6h20v12H2z M14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M5.5 9.5h.1 M18.5 14.5h.1',
     finance:'M3 4h18v16H3z M7 16v-3 M12 16V8 M17 16v-6',
-    tracking:'M4 3h12v8 M4 3v18h7 M8 7h5 M8 11h2 M22 16a5 5 0 1 1-10 0 5 5 0 0 1 10 0 M15 16l1 1 3-3'
+    tracking:'M4 3h12v8 M4 3v18h7 M8 7h5 M8 11h2 M22 16a5 5 0 1 1-10 0 5 5 0 0 1 10 0 M15 16l1 1 3-3',
+    saveNext:'M11 20H3V3h11l4 4v5 M7 3v5h6 M12 18h9 M18 15l3 3-3 3'
   };
   const icons={logout:'exit',newDoc:'file',manageBackup:'database',library:'books',print:'grid',preview:'eye',storeDoc:'save',
     closeHistory:'close',closeRelated:'close',makeRelated:'follow',exportBackup:'download',restoreBackup:'upload',

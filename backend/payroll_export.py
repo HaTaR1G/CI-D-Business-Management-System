@@ -1,7 +1,7 @@
 """Printable attendance and pay sheets for one payroll month, as PDF source HTML or Excel.
 
-Pay appears only when an Administrator or CEO asks for it. Each slip holds one person,
-so it can be handed out without showing anyone else's pay.
+Pay appears only when it is asked for, by an account allowed to see it. Each slip holds
+one person, so it can be handed out without showing anyone else's pay.
 """
 import base64
 import binascii

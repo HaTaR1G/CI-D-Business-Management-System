@@ -16,6 +16,9 @@ const payrollConflict=[
  'This record changed on another device. Note your unsaved entries and load the latest record.'
 ];
 
+// Mirrors backend/payroll.py can_see_wages().
+const payrollWages=()=>['admin','ceo','standard'].includes(identity.role);
+
 function payrollToday(){
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
 }
@@ -53,7 +56,7 @@ function payrollEstimate(payable,wage){
 
 async function payrollPage(){
  const view=showWorkspace(['เวลางานและค่าจ้าง','Attendance & payroll'],'payroll');
- const wages=businessManager();
+ const wages=payrollWages();
  const current=payrollToday().slice(0,7);
 
  const toolbar=bizNode(view,'div','payroll-toolbar');
@@ -162,7 +165,7 @@ async function payrollPage(){
 
 // Saved records only, as a printable sheet for the whole team or for one person.
 function exportPayroll(month,employee){
- const wages=businessManager();
+ const wages=payrollWages();
  const {dialog,content}=customerDialog(['พิมพ์และส่งออก','Print and export']);
  dialog.classList.add('payroll-dialog','payroll-export-dialog');
  if(employee)bizNode(content,'h3','',employee.name+' · '+employee.code);
@@ -196,8 +199,7 @@ function exportPayroll(month,employee){
   money.addEventListener('change',warn);
   warn();
  }else bizNode(content,'p','biz-muted',[
-  'ฉบับนี้แสดงเวลาทำงาน ยอดค่าจ้างพิมพ์ได้โดย Administrator หรือ CEO',
-  'This copy shows attendance. An Administrator or CEO can print pay.'
+  'ฉบับนี้แสดงเฉพาะเวลาทำงาน','This copy shows attendance only.'
  ]);
 
  const footer=bizNode(content,'div','payroll-footer');
@@ -351,12 +353,15 @@ async function editAttendance(view,items,index,month,days,reload){
   if(earlier&&!record.wage){
    const detail=payrollJoin(payrollModes[earlier.mode],' '+bizNumber(earlier.rateCents),[' บาท',' THB'],
     earlier.mode==='monthly'?payrollJoin(' ÷ '+earlier.baseDays,[' วัน',' days']):'');
-   const reuse=action(payrollJoin(['ใช้อัตราเดิม ','Use the rate of '],payrollMonthName(earlier.month),' · ',detail),()=>{
+   // The rate is written beside the button, so it stays visible when buttons show icons only.
+   const offer=bizNode(panel,'small','biz-muted payroll-previous',
+    payrollJoin(['อัตราเดิม ','Rate of '],payrollMonthName(earlier.month),' · ',detail));
+   const reuse=action(['ใช้อัตราเดิม','Use previous rate'],()=>{
     mode.value=earlier.mode;
     rate.value=(earlier.rateCents/100).toFixed(2);
     base.value=earlier.baseDays?String(Math.min(earlier.baseDays,days)):'';
     syncMode();paint();
-    reuse.hidden=true;
+    reuse.hidden=offer.hidden=true;
    },panel,'history');
    reuse.classList.add('payroll-reuse');
   }
@@ -381,7 +386,7 @@ async function editAttendance(view,items,index,month,days,reload){
  const actions=bizNode(footer,'div','page-actions');
  let advance=false,saving=false;
  if(index+1<items.length)action(['บันทึกและคนถัดไป','Save and next person'],
-  ()=>{advance=true;form.requestSubmit()},actions,'next');
+  ()=>{advance=true;form.requestSubmit()},actions,'saveNext');
  const save=action(['บันทึกงวด','Save month'],()=>{advance=false;form.requestSubmit()},actions,'save');
  save.classList.add('primary');
 
@@ -507,7 +512,7 @@ async function editDay(view,month,reload){
  const actions=bizNode(footer,'div','page-actions');
  let members=[],busy=false,sequence=0;
 
- const onward=action(['บันทึกและวันถัดไป','Save and next day'],()=>submit(true),actions,'next');
+ const onward=action(['บันทึกและวันถัดไป','Save and next day'],()=>submit(true),actions,'saveNext');
  const save=action(['บันทึกวันนี้','Save this day'],()=>submit(false),actions,'save');
  save.classList.add('primary');
  const changes=()=>members.filter(member=>member.value!==member.saved);

@@ -30,9 +30,9 @@
 ## ฐานข้อมูลและ Build
 
 - `database.cursor` ใช้การเชื่อมต่อ MySQL ซ้ำ ห้ามตั้งค่าระดับ session ผ่านเส้นทางนี้ การเชื่อมต่อที่เกิดข้อผิดพลาดต้องปิดทิ้ง และปล่อย named lock ก่อนคืน ไฟล์หน้าจอสาธารณะส่งด้วย `Handler.static_reply` ส่วนข้อมูลธุรกิจคง `no-store` ตรวจด้วย `tests.audit_behavior`
-- v7.1.0 เพิ่ม `payroll_months` ใน schema 12 ทุกบัญชีที่เข้าสู่ระบบลงเวลาได้ จำกัดการอ่านและแก้อัตราและยอดเงินไว้ที่ Administrator และ CEO คำนวณเป็นสตางค์ ตรวจ revision และบันทึก Audit Log โดยไม่ใส่จำนวนเงิน ใช้ `tests.payroll.exercise` ผ่านชุดกู้ฐานสำเนา
-- ตั้งแต่ v8.0.0 ส่งออกเวลาและค่าจ้างผ่าน `POST /api/payroll-export` และ `backend/payroll_export.py` ใส่ยอดเงินได้เฉพาะ Administrator กับ CEO ใบรายคนต้องมีข้อมูลคนเดียวต่อหน้า และ Audit Log ห้ามมีจำนวนเงิน ตรวจด้วย `tests.payroll.check_exports`
-- ตั้งแต่ v7.2.0 การลงเวลาทั้งทีมส่งเฉพาะรายการที่เปลี่ยนผ่าน `POST /api/payroll` พร้อม revision รายคน รายการล้าสมัยหนึ่งรายการต้องปฏิเสธทั้งวัน ยอดสรุปงวดคิดจากทุกคนโดยไม่ขึ้นกับการค้นหา และห้ามส่ง `amountCents`, `unpriced`, `overBase`, `previousWage` ให้ Standard สูตรประมาณการใน `payrollEstimate` ต้องตรงกับ `payroll.summarize`
+- v7.1.0 เพิ่ม `payroll_months` ใน schema 12 ทุกบัญชีที่เข้าสู่ระบบลงเวลาได้ ตั้งแต่ 29 ธันวาคม 2569 เจ้าของระบบให้ทุกบทบาทรวม Standard อ่านและแก้อัตราและยอดค่าจ้างได้ ควบคุมที่ `payroll.can_see_wages` กับ `payrollWages` ห้ามจำกัดกลับเองโดยไม่ได้รับคำสั่ง คำนวณเป็นสตางค์ ตรวจ revision และบันทึก Audit Log โดยไม่ใส่จำนวนเงิน ใช้ `tests.payroll.exercise` ผ่านชุดกู้ฐานสำเนา
+- ตั้งแต่ v8.0.0 ส่งออกเวลาและค่าจ้างผ่าน `POST /api/payroll-export` และ `backend/payroll_export.py` บัญชีที่เห็นค่าจ้างเลือกใส่ยอดเงินได้ ใบรายคนต้องมีข้อมูลคนเดียวต่อหน้า และ Audit Log ห้ามมีจำนวนเงิน ตรวจด้วย `tests.payroll.check_exports`
+- ตั้งแต่ v7.2.0 การลงเวลาทั้งทีมส่งเฉพาะรายการที่เปลี่ยนผ่าน `POST /api/payroll` พร้อม revision รายคน รายการล้าสมัยหนึ่งรายการต้องปฏิเสธทั้งวัน ยอดสรุปงวดคิดจากทุกคนโดยไม่ขึ้นกับการค้นหา สูตรประมาณการใน `payrollEstimate` ต้องตรงกับ `payroll.summarize`
 
 - ทดสอบการเงินรายโครงการ การส่งซ้ำเมื่อไม่ได้รับคำตอบ และการเบิกพร้อมกันด้วย `python -m tests.enterprise <backup.cidsql>` ใช้ `python -m tests.dashboard_load <backup.cidsql>` เพื่อวัดเวลารายงานบนสำเนาเท่านั้น ห้ามเติมข้อมูลทดสอบในฐานจริง
 - เมื่อแก้ระบบสำรองให้ทดสอบกรณีกุญแจหายพร้อมสถานะเสียด้วย `python -m tests.backup_health <backup.cidsql>` และทดสอบกู้ตารางธุรกิจด้วย `python -m tests.business_restore <backup.cidsql>`

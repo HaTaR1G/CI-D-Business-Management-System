@@ -23,7 +23,8 @@ MAX_DAY_ENTRIES = 500
 
 
 def can_see_wages(user):
-    return user["role"] in (identities.ADMIN, identities.CEO)
+    """The one switch for reading and setting pay. The owner opened it to every account."""
+    return user["role"] in (identities.ADMIN, identities.CEO, identities.STANDARD)
 
 
 def period_days(period):

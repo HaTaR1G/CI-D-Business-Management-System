@@ -21,20 +21,14 @@
     height: 40px; min-height: 40px; margin: 0;
   }
   .payroll-month input { width: 12.5rem; }
-  body[data-button-mode] .payroll-actions button { min-width: 11.5rem; }
+  body:not([data-button-mode=icon]) .payroll-actions button { min-width: 11.5rem; }
+  body[data-button-mode=icon] .payroll-actions button { min-width: 3.5rem; }
   body[data-button-mode] :is(.payroll-month, .payroll-daybar) button.payroll-step[data-symbol] {
     width: 40px; padding: 0; font-size: 0;
   }
   body[data-button-mode] :is(.payroll-month, .payroll-daybar) button.payroll-step[data-symbol]::before {
     content: ""; display: inline-block; width: 18px; height: 18px; margin: 0; vertical-align: -4px;
     background: currentColor; mask: var(--action-icon) center / contain no-repeat;
-  }
-  /* These commands keep their words in icon-only mode, like the business screens. */
-  body[data-button-mode=icon] :is(.payroll-toolbar, .payroll-quick, .payroll-footer, .payroll-rates) button[data-symbol]:not(.payroll-step) {
-    width: auto; font-size: .875rem; padding: 9px 13px;
-  }
-  body[data-button-mode=icon] :is(.payroll-toolbar, .payroll-quick, .payroll-footer, .payroll-rates) button[data-symbol]:not(.payroll-step)::before {
-    margin-inline-end: 6px;
   }
   .payroll-period { margin: 0 0 var(--space-3); font-size: 1.05rem; }
   .payroll-stats {
@@ -190,6 +184,11 @@
   }
   .payroll-export-dialog .payroll-footer .page-actions button { justify-self: stretch; min-width: 0; white-space: normal; }
 
+  /* Icon-only buttons need no room for words. */
+  body[data-button-mode=icon] .payroll-dialog .payroll-quick { display: flex; flex-wrap: wrap; }
+  body[data-button-mode=icon] .payroll-dialog :is(.payroll-quick, .payroll-footer .page-actions) button { min-width: 3.5rem; }
+  body[data-button-mode=icon] .payroll-dialog .payroll-rates .payroll-reuse { justify-self: start; min-width: 3.5rem; text-align: center; }
+
   @media (max-width: 850px) {
     .payroll-layout[data-wages] { grid-template-columns: minmax(0, 1fr); }
   }
@@ -213,6 +212,8 @@
     /* Side by side when both labels fit on one line, otherwise stacked at full width. */
     .payroll-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); }
     body[data-button-mode] .payroll-actions button { justify-self: stretch; min-width: 0; height: auto; white-space: normal; }
+    body[data-button-mode=icon] .payroll-actions { display: flex; }
+    body[data-button-mode=icon] .payroll-actions button { flex: 1; }
     /* "This month" shrinks to its icon so the month stays readable. */
     body:not([data-button-mode=text]) .payroll-toolbar .payroll-month button[data-symbol="today"] {
       width: 40px; padding: 0; font-size: 0;
@@ -247,9 +248,9 @@
   @media (max-width: 360px) {
     /* The narrowest phones give "This month" its own line so the year is not cut off. */
     .payroll-month { grid-template-columns: 40px minmax(0, 1fr) 40px; }
-    body[data-button-mode] .payroll-toolbar .payroll-month button[data-symbol="today"] {
-      grid-column: 1 / -1; width: 100%; padding: 9px 13px; font-size: .875rem;
+    body[data-button-mode] .payroll-toolbar .payroll-month button[data-symbol="today"] { grid-column: 1 / -1; width: 100%; }
+    body:not([data-button-mode=icon]) .payroll-toolbar .payroll-month button[data-symbol="today"] {
+      padding: 9px 13px; font-size: .875rem;
     }
-    body[data-button-mode=icon] .payroll-toolbar .payroll-month button[data-symbol="today"]::before { margin-inline-end: 6px; }
   }
 }
