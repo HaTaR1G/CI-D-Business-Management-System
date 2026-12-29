@@ -181,6 +181,7 @@ paintNav=function(){
   ['area','งานวิศวกรรม','Engineering',engineeringPage],
   ...businessNavigation(),
   ['employees','รายชื่อพนักงาน','Employees',employeesPage],
+  ['payroll','เวลางานและค่าจ้าง','Attendance & payroll',payrollPage],
   ...(['ceo','admin'].includes(identity.role)?[['recycle','ถังขยะ','Recycle bin',recyclePage]]:[]),
   ...(identity.role==='admin'?[
    ['users','จัดการผู้ใช้','Users & roles',usersPage],

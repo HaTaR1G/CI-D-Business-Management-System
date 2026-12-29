@@ -5,16 +5,16 @@ import uuid
 from datetime import datetime, time, timedelta, timezone
 from . import database, auth, customers, document_settings, employees, engineering_library, identities, lifecycle, pagination, workflow, profiles
 from .version import VERSION
-from . import business, business_reports
+from . import business, business_reports, payroll
 
-SCHEMA_VERSION=11
+SCHEMA_VERSION=12
 PASSWORD_MIN=9
 PASSWORD_MAX=64
 AUDIT_VISIBLE_LIMIT=500
 AUDIT_GROUPS={
     "access": ("login", "logout", "account.", "password.", "profile."),
     "documents": ("document.", "draft.", "signature.", "recycle.", "export."),
-    "directory": ("customer.", "employee."),
+    "directory": ("customer.", "employee.", "payroll."),
     "engineering": ("engineering.",),
     "system": ("settings.", "backup.", "recovery.", "library.","business."),
 }
@@ -34,6 +34,7 @@ TABLES={
  **engineering_library.REVISION_TABLES,
  **business.TABLES,
  **engineering_library.REMOVAL_TABLES,
+ **payroll.TABLES,
 }
 DEFAULTS={"nameTh":"บริษัท ชาติชาย อินซูเลชั่น แอนด์ ดัคท์ จำกัด (สำนักงานใหญ่)","nameEn":"Chatchai Insulation & Duct Co., Ltd. (Head Office)",
  "taxId":"0000000000000","address":"",
@@ -75,7 +76,7 @@ def initialize(db):
             c.execute(f"INSERT INTO schema_versions VALUES ({m},{m})",(5,lifecycle.stamp()))
         for version,tables in ((6,engineering_library.TABLES),(7,employees.TABLES),(8,employees.DETAIL_TABLES),
                                (9,engineering_library.REVISION_TABLES),(10,business.TABLES),
-                               (11,engineering_library.REMOVAL_TABLES)):
+                               (11,engineering_library.REMOVAL_TABLES),(12,payroll.TABLES)):
             for table in tables:
                 c.execute(f"SELECT 1 FROM {table} LIMIT 0")
             c.execute(f"SELECT version FROM schema_versions WHERE version={m}",(version,))
@@ -249,6 +250,11 @@ def post(path,doc,db,user,valid,generation=""):
             workflow.check_generation(c,generation)
         name=user["username"]
         m="%s" if mysql else "?"
+        if path=="/api/payroll":
+            result,events=payroll.save(c,mysql,user,doc)
+            for event,reference in events:
+                mark(c,mysql,user,event,reference)
+            return result
         if path=="/api/business":
             workflow.check_generation(c,generation)
             ident,created=business.write(c,mysql,user,doc)

@@ -12,7 +12,6 @@ import win32event
 import win32api
 import winerror
 import ssl
-import subprocess
 import tempfile
 import threading
 import time
@@ -23,10 +22,10 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
 import win32crypt
-from . import server, database, http_input, operations, maintenance, secondary_backup
+from . import server, database, http_input, operations, maintenance, secondary_backup, discovery
 
 HOME = database.HOME_DIR / "network"
-PORT = 18443
+PORT = discovery.PORT
 
 
 def write_json(path, value):
@@ -105,13 +104,24 @@ def relay(request):
     host,port,ctx=request.server.upstream
     with closing(HTTPSConnection(host,port,context=ctx,timeout=4)) as conn:
         try:
-            conn.connect()
+            endpoint = getattr(request.server, "office", None)
+            if endpoint:
+                conn.sock = endpoint.connect()
+                conn.auto_open = False
+            else:
+                conn.connect()
             conn.sock.settimeout(90)
             conn.request(request.command,request.path,body,headers)
             response=conn.getresponse()
         except (OSError,HTTPException):
             if request.path.startswith("/api/"):return request.reply(503,{"error":"Server offline · กรุณาตรวจการเชื่อมต่อ"})
-            return request.reply(503,"<meta charset=utf-8><title>CI&amp;D Business Management System</title><p>เชื่อมต่อเครื่องกลางไม่ได้ กรุณาตรวจเครือข่ายและบริการบนเครื่องกลาง แล้วลองอีกครั้ง</p><a href='/'>ลองอีกครั้ง</a>".encode(),"text/html")
+            return request.reply(503,(
+                "<meta charset=utf-8><meta http-equiv=refresh content='8;url=/'>"
+                "<title>CI&amp;D Business Management System</title>"
+                "<h2>CI&amp;D Business Management System</h2>"
+                "<p>ยังติดต่อเครื่องกลางไม่ได้ ตรวจสอบ Wi-Fi และเปิดเครื่องกลางไว้ ระบบจะลองเชื่อมต่อใหม่อัตโนมัติ</p>"
+                "<p>Host unavailable. Check office Wi-Fi and the host. Retrying automatically.</p>"
+                "<a href='/'>ลองอีกครั้ง · Retry</a>").encode(),"text/html")
         with closing(response):
             request.send_response(response.status)
             request.send_header("Content-Type",response.getheader("Content-Type","application/json"))
@@ -212,14 +222,7 @@ class OfficeServer(server.ThreadingHTTPServer):
 
 
 def trusted_network(cfg):
-    # The interface number is stored as an integer; the network name is data.
-    cmd="[Console]::OutputEncoding=[Text.Encoding]::UTF8;(Get-NetConnectionProfile -InterfaceIndex "+str(int(cfg["interface"]))+" -ErrorAction Stop).Name"
-    try:
-        result=subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command",cmd],capture_output=True,
-                              timeout=8,creationflags=subprocess.CREATE_NO_WINDOW)
-        return result.returncode==0 and result.stdout.decode("utf-8-sig").strip()==cfg["network"]
-    except (OSError,ValueError,subprocess.TimeoutExpired):
-        return False
+    return discovery.current_address(cfg) is not None
 
 
 def serve():
@@ -256,11 +259,13 @@ def _serve(backups):
         if cur.fetchone() is None:raise RuntimeError("An active MySQL application account is required")
     for worker in backups:
         worker.start()
+    watch = discovery.AddressWatch()
     while True:
-        if not trusted_network(cfg):
-            time.sleep(8)
+        address = discovery.current_address(cfg)
+        if not address:
+            watch.wait()
             continue
-        try:http=OfficeServer((cfg["address"],PORT),NetworkHandler)
+        try:http=OfficeServer((address,PORT),NetworkHandler)
         except OSError as err:
             if getattr(err,"winerror",0)==10049:
                 time.sleep(8)
@@ -275,11 +280,20 @@ def _serve(backups):
             http.allowed.set()
             worker=threading.Thread(target=http.serve_forever,daemon=True)
             worker.start()
+            responder = None
+            if http.subnet == discovery.LAN:
+                responder = threading.Thread(target=discovery.respond, args=(http.allowed,), daemon=True)
+                responder.start()
             try:
-                while trusted_network(cfg):
-                    time.sleep(5)
+                while True:
+                    watch.wait()
+                    if discovery.current_address(cfg) != address:
+                        watch.settle()
+                        break
             finally:
                 http.allowed.clear()
                 http.shutdown()
                 worker.join()
+                if responder:
+                    responder.join()
 

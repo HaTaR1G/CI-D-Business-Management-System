@@ -138,6 +138,8 @@ const activityLabels={
  'account.password_reset':['รีเซ็ตรหัสผ่าน','Reset password'],'password.change':['เปลี่ยนรหัสผ่าน','Change password'],
  'employee.create':['เพิ่มพนักงาน','Add employee'],'employee.update':['แก้ไขรายชื่อพนักงาน','Edit employee'],
  'employee.status_change':['เปลี่ยนสถานะพนักงาน','Change employment status'],
+ 'payroll.attendance':['บันทึกเวลางาน','Record attendance'],
+ 'payroll.wage':['ตั้งอัตราค่าจ้าง','Set wage rate'],
  'employee.archive':['เก็บพนักงานออกจากรายชื่อ','Archive employee'],'employee.restore':['คืนพนักงานเข้ารายชื่อ','Restore employee'],
  'customer.create':['เพิ่มลูกค้า','Add customer'],'customer.update':['แก้ไขลูกค้า','Edit customer'],
  'customer.delete':['ลบลูกค้า','Delete customer'],

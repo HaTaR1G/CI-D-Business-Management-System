@@ -2,6 +2,9 @@
 
 ## โครงสร้าง
 
+- ตั้งแต่ v7.2.0 เครื่องกลางตรวจเครือข่ายผ่าน `discovery.AddressWatch` ห้ามกลับไปเรียก PowerShell ถี่เป็นรอบสั้น
+- v7.0.1 ตรวจการติดตาม IP ในวงสำนักงานด้วย `python -m unittest tests.office_network` คงชื่อ TLS และใบรับรองเดิมเมื่อ DHCP เปลี่ยน IP ห้ามเชื่อถือผลค้นหา UDP โดยลำพังหรือส่งคำขอที่เริ่มส่งไปแล้วซ้ำ
+
 - `frontend/` เก็บ JavaScript และ CSS ส่วน HTML อยู่ใน `frontend/templates/`
 - `backend/` เก็บ HTTP, บัญชี, ลูกค้า, เอกสาร, ส่งออก และงานสำรอง
 - `database/` เก็บ Migration แบบเพิ่มข้อมูล ส่วน `tests/` ใช้ฐานทดสอบที่แยกจากระบบจริง
@@ -23,6 +26,9 @@
 - รักษาการส่งซ้ำของฉบับร่าง เลขเอกสารที่สงวนไว้ และข้อมูลผู้ออกเอกสารของฉบับเดิม ทดสอบกรณีตอบกลับขาดช่วงและการเพิกถอนเซสชันด้วย `tests/audit_behavior.py`
 
 ## ฐานข้อมูลและ Build
+
+- v7.1.0 เพิ่ม `payroll_months` ใน schema 12 ทุกบัญชีที่เข้าสู่ระบบลงเวลาได้ จำกัดการอ่านและแก้อัตราและยอดเงินไว้ที่ Administrator และ CEO คำนวณเป็นสตางค์ ตรวจ revision และบันทึก Audit Log โดยไม่ใส่จำนวนเงิน ใช้ `tests.payroll.exercise` ผ่านชุดกู้ฐานสำเนา
+- ตั้งแต่ v7.2.0 การลงเวลาทั้งทีมส่งเฉพาะรายการที่เปลี่ยนผ่าน `POST /api/payroll` พร้อม revision รายคน รายการล้าสมัยหนึ่งรายการต้องปฏิเสธทั้งวัน ยอดสรุปงวดคิดจากทุกคนโดยไม่ขึ้นกับการค้นหา และห้ามส่ง `amountCents`, `unpriced`, `overBase`, `previousWage` ให้ Standard สูตรประมาณการใน `payrollEstimate` ต้องตรงกับ `payroll.summarize`
 
 - ทดสอบการเงินรายโครงการ การส่งซ้ำเมื่อไม่ได้รับคำตอบ และการเบิกพร้อมกันด้วย `python -m tests.enterprise <backup.cidsql>` ใช้ `python -m tests.dashboard_load <backup.cidsql>` เพื่อวัดเวลารายงานบนสำเนาเท่านั้น ห้ามเติมข้อมูลทดสอบในฐานจริง
 - เมื่อแก้ระบบสำรองให้ทดสอบกรณีกุญแจหายพร้อมสถานะเสียด้วย `python -m tests.backup_health <backup.cidsql>` และทดสอบกู้ตารางธุรกิจด้วย `python -m tests.business_restore <backup.cidsql>`

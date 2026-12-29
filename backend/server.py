@@ -53,6 +53,8 @@ ASSETS["/frontend/theme.js"] = ROOT / "frontend/theme.js"
 ASSETS["/frontend/status.js"] = ROOT / "frontend/status.js"
 ASSETS["/frontend/business.js"] = ROOT / "frontend/business.js"
 ASSETS["/frontend/business.css"] = ROOT / "frontend/business.css"
+ASSETS["/frontend/payroll.js"] = ROOT / "frontend/payroll.js"
+ASSETS["/frontend/payroll.css"] = ROOT / "frontend/payroll.css"
 ASSETS["/favicon.ico"] = ROOT / "assets" / "company.ico"
 PUBLIC_ASSETS = {**FLAGS,**{path:file for path,file in ASSETS.items() if path not in ("/","/index.html")}}
 LOGIN_TEMPLATE=TEMPLATES/"login.html"
@@ -334,6 +336,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403,{})
         if path=="/api/recycle-bin" and user["role"] not in ("admin","ceo"):
             return self.reply(403,{})
+        if path=="/api/payroll":
+            try:
+                with database.cursor(DB) as (cur,mysql):
+                    management.require_current(cur,mysql,user)
+                    result=management.payroll.get(cur,mysql,user,url.query)
+                return self.reply(200,result)
+            except PermissionError:return self.reply(403,{})
+            except ValueError as error:return self.reply(400,{"error":str(error)})
         page=None
         if url.query and path in ("/api/business","/api/find","/api/alerts","/api/documents","/api/customers","/api/drafts","/api/users","/api/employees","/api/audit","/api/recycle-bin"):
             from .pagination import Page
@@ -446,7 +456,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403,{})
         if self.path=="/api/lifecycle/batch" and user["role"] not in ("admin","ceo"):
             return self.reply(403,{})
-        if self.path not in ("/api/business","/api/documents", "/api/companies", "/api/customers", "/api/pdf", "/api/excel", "/api/backup", "/api/restore", "/api/export-account", "/api/profile", "/api/password", "/api/users", "/api/employees", "/api/settings", "/api/drafts", "/api/recovery", "/api/lifecycle", "/api/lifecycle/batch", "/api/preferences", "/api/signature/preview", "/api/engineering/calculate", "/api/engineering/library", "/api/engineering/export"):
+        if self.path not in ("/api/payroll","/api/business","/api/documents", "/api/companies", "/api/customers", "/api/pdf", "/api/excel", "/api/backup", "/api/restore", "/api/export-account", "/api/profile", "/api/password", "/api/users", "/api/employees", "/api/settings", "/api/drafts", "/api/recovery", "/api/lifecycle", "/api/lifecycle/batch", "/api/preferences", "/api/signature/preview", "/api/engineering/calculate", "/api/engineering/library", "/api/engineering/export"):
             return self.reply(404, {})
         slot = (EXPORT_SLOTS if self.path in ("/api/pdf","/api/excel","/api/engineering/export") else
                 BACKUP_SLOTS if self.path in ("/api/backup","/api/restore","/api/recovery") else None)
@@ -532,7 +542,7 @@ class Handler(BaseHTTPRequestHandler):
                     management.require_current(c,m,user)
                     management.mark(c,m,user,"recovery.export")
                 return self.reply(200,result,"application/octet-stream")
-            if self.path in ("/api/business","/api/profile","/api/password","/api/users","/api/employees","/api/settings","/api/drafts","/api/lifecycle","/api/lifecycle/batch","/api/preferences"):
+            if self.path in ("/api/payroll","/api/business","/api/profile","/api/password","/api/users","/api/employees","/api/settings","/api/drafts","/api/lifecycle","/api/lifecycle/batch","/api/preferences"):
                 try:return self.reply(200,management.post(self.path,doc,DB,user,valid_document,generation))
                 except PermissionError:return self.reply(403,{})
                 except workflow.Conflict as error:return self.reply(409,{"error":str(error)})

@@ -74,7 +74,11 @@ def check_backup_ui(user,ceo,admin,other,get,post):
         assert not user.locator(".alert-dialog button.primary").count()
         user.keyboard.press("Escape")
     finally:
-        user.context.set_offline(False)
+        with user.expect_response(lambda res:res.url.endswith("/api/me") and res.status==200):
+            user.context.set_offline(False)
+    user.locator("#notifications").click()
+    assert not user.locator(".alert-feed [data-level=bad]").count()
+    user.keyboard.press("Escape")
     print("PASS simulated secondary storage, interruption, conflict, role privacy, offline and mobile alerts",flush=True)
 
 

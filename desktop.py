@@ -100,7 +100,9 @@ def run():
             profile=project/"cid-server.json"
             if not profile.is_file():
                 profile=server.ROOT/"config"/"company-server.json"
-            http.upstream=network.upstream(json.loads(profile.read_text("utf-8-sig")))
+            settings=json.loads(profile.read_text("utf-8-sig"))
+            http.upstream=network.upstream(settings)
+            http.office=network.discovery.for_profile(settings,http.upstream)
         worker = threading.Thread(target=http.serve_forever, daemon=True)
         worker.start()
         try:

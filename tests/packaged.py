@@ -100,6 +100,15 @@ def exercise(exe,root,local):
             page.locator(".employee-form button.primary").click()
             page.locator('[data-employee="QA-001"] .working').wait_for()
             verify_employee_totals(page)
+            page.locator("[data-view=payroll]").click()
+            page.locator("[data-page=payroll] input[type=month]").fill("2028-02")
+            page.locator("[data-page=payroll] input[type=search]").fill("QA-PAYROLL")
+            row=page.locator('[data-payroll-employee="QA-PAYROLL"]')
+            row.locator("button").click()
+            dialog=page.locator(".payroll-dialog")
+            assert dialog.locator('.payroll-day[data-day="6"]').get_attribute("data-attendance")=="half"
+            dialog.locator("header button[autofocus]").click()
+            print("PASS packaged payroll menu, month filter and saved attendance",flush=True)
             page.locator("[data-view=customers]").click()
             for icon,next_icon in (("pause","play"),("play","pause")):
                 row=page.locator("[data-customer-id]").filter(has_text="QA Directory Company Renamed")

@@ -9,6 +9,7 @@ const navIcons={
   history:'M4 11a8 8 0 1 1 2 7 M4 5v6h6 M12 8v5l4 2',
   customers:'M3 20h18 M5 20V8l7-4 7 4v12 M9 10h.1 M15 10h.1 M9 14h.1 M15 14h.1 M11 20v-3h2v3',
   employees:'M3 7h18v14H3z M8 7V4h8v3 M3 12h18 M10 12v2h4v-2',
+  payroll:'M3 6h18v15H3z M7 3v6 M17 3v6 M3 11h18 M8 16l2 2 5-5',
   drafts:'M4 5h7l2 3h7v12H4z M8 12h8 M8 16h5',
   users:'M8 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-6 7v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-15a4 4 0 0 1 0 8m2 2a4 4 0 0 1 4 4v1',
   recycle:'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',

@@ -1,29 +1,47 @@
-#Requires -RunAsAdministrator
+param([switch]$CheckOnly)
 $ErrorActionPreference='Stop'
+if(!$CheckOnly -and !([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
+    throw 'Run as administrator to configure office access'
+}
 $service=Join-Path $env:LOCALAPPDATA 'ChatchaiQuotation/network/service/CI&D BOQ Server.exe'
 if(!(Test-Path -LiteralPath $service)){throw 'Host executable missing'}
-$cfg=Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'ChatchaiQuotation/network/host.json') -Raw | ConvertFrom-Json
+$cfg=Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'ChatchaiQuotation/network/host.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $profile=Get-NetConnectionProfile -InterfaceIndex $cfg.interface
-$ip=Get-NetIPAddress -IPAddress $cfg.address -AddressFamily IPv4
-if($profile.Name -ne $cfg.network -or $ip.InterfaceIndex -ne $cfg.interface){throw 'Wrong network'}
-$rule='CID-BOQ-Office-HTTPS'
+$ip=@(Get-NetIPAddress -InterfaceIndex $cfg.interface -AddressFamily IPv4 -AddressState Preferred |
+    Where-Object { $_.IPAddress -like '192.168.1.*' -and $_.PrefixLength -eq 24 })
+if($profile.Name -ne $cfg.network -or $ip.Count -ne 1 -or $cfg.prefix -ne 24){throw 'Wrong network'}
+$ip=$ip[0]
 $remote='192.0.2.0/24'
+# A network category passed straight to -Profile becomes its number, where Public (0) means Any.
+$category="$($profile.NetworkCategory)"
+if($category -eq 'DomainAuthenticated'){$category='Domain'}
 if($cfg.address -notmatch '^192\.168\.1\.(?:[1-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-4])$' -or $ip.PrefixLength -ne 24){throw 'Review LAN address range'}
+foreach($protocol in 'TCP','UDP'){
+$rule=if($protocol -eq 'TCP'){'CID-BOQ-Office-HTTPS'}else{'CID-BOQ-Office-Discovery'}
 $existing=Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue
 if(!$existing){
-    New-NetFirewallRule -Name $rule -DisplayName 'CI&D BOQ HTTPS - Chatchay office Wi-Fi' -Direction Inbound -Action Allow -Protocol TCP -Program $service -LocalAddress $cfg.address -LocalPort 18443 -RemoteAddress $remote -InterfaceAlias $ip.InterfaceAlias -Profile $profile.NetworkCategory -EdgeTraversalPolicy Block | Out-Null
+    if($CheckOnly){"Would add $rule for $remote";continue}
+    New-NetFirewallRule -Name $rule -DisplayName "CI&D BOQ $protocol - office Wi-Fi" -Direction Inbound -Action Allow -Protocol $protocol -Program $service -LocalAddress $remote -LocalPort 18443 -RemoteAddress $remote -InterfaceAlias $ip.InterfaceAlias -Profile $category -EdgeTraversalPolicy Block | Out-Null
 }else{
     $address=$existing | Get-NetFirewallAddressFilter
     $application=$existing | Get-NetFirewallApplicationFilter
     $port=$existing | Get-NetFirewallPortFilter
-    if($application.Program -ne $service -or $existing.Direction -ne 'Inbound' -or $existing.Action -ne 'Allow' -or
-       $port.Protocol -ne 'TCP' -or $port.LocalPort -ne '18443' -or
+    if($existing.Enabled -ne 'True' -or $application.Program -ne $service -or $existing.Direction -ne 'Inbound' -or $existing.Action -ne 'Allow' -or
+       $port.Protocol -ne $protocol -or $port.LocalPort -ne '18443' -or
+       ($existing | Get-NetFirewallInterfaceFilter).InterfaceAlias -ne $ip.InterfaceAlias -or
+       "$($existing.Profile)" -notin @($category,'Any') -or
        @($address.RemoteAddress).Count -ne 1 -or $address.RemoteAddress -notin @($remote,'192.0.2.0/255.255.255.0')){
-        throw 'The existing BOQ rule differs from the expected office HTTPS rule'
+        throw 'The existing BOQ rule differs from the expected office rule'
     }
-    if($address.LocalAddress -ne $cfg.address){
-        $address | Set-NetFirewallAddressFilter -LocalAddress $cfg.address | Out-Null
+    if("$($existing.Profile)" -eq 'Any'){
+        if($CheckOnly){"Would limit $rule to the $category profile"}
+        else{Set-NetFirewallRule -Name $rule -Profile $category}
+    }
+    if($address.LocalAddress -notin @($remote,'192.0.2.0/255.255.255.0')){
+        if($CheckOnly){"Would track $remote on $rule";continue}
+        $address | Set-NetFirewallAddressFilter -LocalAddress $remote | Out-Null
     }
 }
 Get-NetFirewallRule -Name $rule | Select-Object Name,Enabled,Direction,Action
+}
 

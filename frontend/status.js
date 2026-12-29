@@ -23,8 +23,8 @@ const appAlerts=(()=>{
   function add(level,title,text){rows.push({level,title,text})}
   const network=['การเชื่อมต่อ','Connection'];
   if(connectionState==='expired')add('bad',network,['เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่','Session expired. Sign in again.']);
-  else if(!navigator.onLine||connectionState==='offline')add('bad',network,['ติดต่อเครื่องกลางไม่ได้ ตรวจเครือข่ายแล้วกดรีเฟรช','Cannot reach the host. Check the network and refresh.']);
-  else if(connectionState==='unavailable')add('bad',network,['บริการไม่พร้อม กรุณาลองใหม่','Service unavailable. Please retry.']);
+  else if(!navigator.onLine||connectionState==='offline')add('bad',network,['ตรวจสอบ Wi-Fi ระบบจะเชื่อมต่อใหม่อัตโนมัติ','Check Wi-Fi. Reconnecting automatically.']);
+  else if(connectionState==='unavailable')add('bad',network,['บริการไม่พร้อม ระบบจะตรวจอีกครั้งอัตโนมัติ','Service unavailable. Rechecking automatically.']);
   if(draftConflict)add('bad',['ร่างมีการเปลี่ยนแปลง','Draft conflict'],['ตรวจฉบับล่าสุดหรือเก็บเป็นร่างใหม่ก่อนปิด','Review the latest version or save a copy before closing.']);
   else if(draftPending&&!draftInFlight)add('warn',['ร่างยังไม่ซิงก์','Draft not synced'],['รอให้บันทึกบนเซิร์ฟเวอร์สำเร็จก่อนปิด','Wait for the server to save your draft before closing.']);
   if(identity&&identity.clientVersion!==identity.version)add('warn',['อัปเดตตัวเปิดโปรแกรม','Update the launcher'],
@@ -75,10 +75,29 @@ const appAlerts=(()=>{
    if(focus&&focus===item.key)row.querySelector('button')?.focus({preventScroll:true});
   }
  }
+ let retryTimer,probing=false,delay=5000;
+ const disconnected=()=>['offline','unavailable'].includes(connectionState);
+ function scheduleProbe(){
+  if(!retryTimer&&!probing&&bell&&navigator.onLine&&disconnected()){
+   retryTimer=setTimeout(probe,delay);
+   delay=Math.min(delay*2,30000);
+  }
+ }
+ async function probe(){
+  clearTimeout(retryTimer);retryTimer=null;
+  if(probing||!navigator.onLine||!disconnected())return;
+  probing=true;
+  try{await api('me',undefined,AbortSignal.timeout(10000));refreshAlerts()}
+  catch{update()}
+  finally{probing=false;scheduleProbe()}
+ }
  function connection(value){
   if(value===connectionState||connectionState==='expired')return;
   if(value==='expired'){info=null;checked=0}
-  connectionState=value;update();
+  connectionState=value;
+  if(disconnected())scheduleProbe();
+  else{clearTimeout(retryTimer);retryTimer=null;delay=5000}
+  update();
  }
  function check(){
   if(request)return request;
@@ -116,7 +135,9 @@ const appAlerts=(()=>{
   el('refreshData').after(bell);
   document.addEventListener('languagechange',update);
   window.addEventListener('offline',()=>connection('offline'));
-  window.addEventListener('online',()=>{connection('online');refreshAlerts()});
+  window.addEventListener('online',probe);
+  if(!navigator.onLine)connection('offline');
+  scheduleProbe();
   if(admin()){
    refreshAlerts();
    setInterval(refreshAlerts,300000);

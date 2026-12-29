@@ -412,6 +412,8 @@ def exercise(focused=None):
         from tests.customer_directory import exercise as exercise_customers
         exercise_customers(user,ceo,admin,other,get,post)
         exercise_employees(user,ceo,admin,other,get,post)
+        from tests.payroll import exercise as exercise_payroll
+        exercise_payroll(user,ceo,admin,get,post)
         check_account_badges(admin,get,post)
         new_features.dashboard(user,ceo,admin,get)
         audit_behavior.audit_limit_mysql(admin,get)
@@ -602,7 +604,7 @@ def check_sidebar_pages(page,role):
     editors={"quotation","detail","billing","tax","receipt","inspection","workDelivery"}
     if role in {"admin","ceo"}:
         editors.add("purchaseOrder")
-    workspace={"dashboard","customers","drafts","profile","area","projects","materials","tracking","employees"}
+    workspace={"dashboard","customers","drafts","profile","area","projects","materials","tracking","employees","payroll"}
     if role in {"admin","ceo"}:
         workspace|={"finance","recycle"}
     if role=="admin":

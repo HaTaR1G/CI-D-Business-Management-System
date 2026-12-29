@@ -62,7 +62,7 @@ def check(source, key=None, reset_plan=None, mysql_server=None):
                     preserved=set(("app_users","documents","companies","document_numbers",*management.TABLES))-{"schema_versions"}
                     c.execute("SHOW TABLES")
                     for table in sorted({row[0] for row in c.fetchall()}.intersection(preserved)):
-                        c.execute("SELECT * FROM "+table+(" ORDER BY 1,2" if table=="document_numbers" else " ORDER BY 1"))
+                        c.execute("SELECT * FROM "+table+(" ORDER BY 1,2" if table in ("document_numbers","payroll_months") else " ORDER BY 1"))
                         result[table]=c.fetchall()
                     return result
                 before=rows()
@@ -82,8 +82,9 @@ def check(source, key=None, reset_plan=None, mysql_server=None):
                 management.initialize(None)
                 after=rows()
                 assert {k:after[k] for k in before}==before
-                assert not (after.keys()-before.keys())-{"engineering_library","draft_issues","employees","employee_details","engineering_revisions","engineering_removed"}-set(management.business.TABLES)
+                assert not (after.keys()-before.keys())-{"engineering_library","draft_issues","employees","employee_details","engineering_revisions","engineering_removed"}-set(management.business.TABLES)-set(management.payroll.TABLES)
                 assert set(management.business.TABLES)<=after.keys()
+                assert set(management.payroll.TABLES)<=after.keys()
                 assert all(not after[t] for t in set(management.business.TABLES)-before.keys())
                 assert {"employees","employee_details"} <= after.keys()
                 c.execute("SELECT MAX(version) FROM schema_versions")

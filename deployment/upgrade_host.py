@@ -94,6 +94,7 @@ def install(stage, rehearsal):
         if profile!=json.loads((stage/"config/company-server.json").read_text("utf-8-sig")):
             raise RuntimeError("Client connection profile differs from the deployment configuration")
     address,port,ssl=network.upstream(profile)
+    endpoint=network.discovery.for_profile(profile,(address,port,ssl))
     cfg=database.settings()
     with database.cursor(None) as (c,_):
         c.execute("SELECT MAX(version) FROM schema_versions")
@@ -115,7 +116,7 @@ def install(stage, rehearsal):
         with database.cursor(None) as (c,_):
             rows={}
             for table in preserved:
-                c.execute("SELECT * FROM "+table+(" ORDER BY 1,2" if table=="document_numbers" else " ORDER BY 1"))
+                c.execute("SELECT * FROM "+table+(" ORDER BY 1,2" if table in ("document_numbers","payroll_months") else " ORDER BY 1"))
                 rows[table]=c.fetchall()
             return rows
     host_pid=listening(network.PORT)
@@ -155,6 +156,10 @@ $parent=Get-CimInstance Win32_Process -Filter "ProcessId=$($db.ParentProcessId)"
         for _ in range(22):
             try:
                 with closing(HTTPSConnection(address,port,context=ssl,timeout=2)) as conn:
+                    if endpoint:
+                        conn.sock=endpoint.connect()
+                        conn.sock.settimeout(3)
+                        conn.auto_open=False
                     conn.request("GET","/")
                     res=conn.getresponse()
                     assert res.status==200 and res.getheader("X-CID-Version")==management.VERSION

@@ -2,6 +2,12 @@
 
 เปิด PowerShell ในโฟลเดอร์โปรเจกต์ ใช้ Python environment ของโปรเจกต์
 
+v7.2.0 ปรับหน้าเวลางานและค่าจ้าง คง schema 12 สำรองฐานจริง ทดสอบ `tests.restore_copy` บนฐานสำเนา แล้ว Build แบบ `--stage-only` ก่อนสลับเครื่องกลางผ่าน `deployment.upgrade_host`
+
+v7.1.0 เพิ่ม schema 12 ด้วยตาราง `payroll_months` สำรองฐานจริงและทดสอบ `tests.restore_copy` บนฐานสำเนาก่อน Build แบบ `--stage-only` ตรวจ EXE และ ZIP ก่อนสลับเครื่องกลางผ่าน `deployment.upgrade_host` ทดสอบเดือนที่มี 29 วัน สิทธิ์อัตราค่าจ้าง การลงเวลาจากบัญชีทั่วไป และเทียบแถวข้อมูลเดิมหลัง Migration
+
+v7.0.1 คง schema 11 สำรองก่อนสลับ ทดสอบ `tests.office_network` และ `tests.restore_copy` แล้ว Build แบบ `--stage-only` ตรวจไฟร์วอลล์ด้วย `deployment/Enable-OfficeAccess.ps1 -CheckOnly` จากนั้นใช้สคริปต์เดิมโดยไม่ใส่ -CheckOnly ใน PowerShell ผู้ดูแลระบบ กฎ TCP และ UDP 18443 จำกัด EXE เครื่องกลางและ Wi-Fi สำนักงาน สลับด้วย `deployment.upgrade_host` ตรวจ HTTPS และทดสอบการค้นหาด้วยตัวเปิดรุ่นใหม่ แจกทั้ง EXE และโปรไฟล์ใน ZIP ให้เครื่องลูกพร้อมกัน
+
 ## ติดตั้ง v7.0.0 จาก v6.1.0
 
 v7.0.0 เปลี่ยน schema 10 เป็น 11 เพิ่มตาราง `engineering_removed` ตารางเดียว ก่อนอัปเดตให้สำรอง MySQL เข้ารหัส รันชุดทดสอบบนฐานสำเนา แล้วใช้ `build-windows.cmd --stage-only --backup <backup.cidsql>` ตรวจรับ EXE และ ZIP ก่อนสลับเครื่องกลางด้วย `deployment.upgrade_host` สคริปต์จะสำรอง เพิ่มตาราง เทียบข้อมูลเดิม และคืน EXE เดิมหากไม่ผ่าน
