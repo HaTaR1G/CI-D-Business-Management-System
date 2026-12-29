@@ -141,8 +141,9 @@ body[data-kind=inspection] .scroll :is(td,th):nth-child(n+6):nth-child(-n+9),bod
 #appClock{font-size:.88rem;font-weight:700;font-variant-numeric:tabular-nums;color:inherit;white-space:nowrap}
 #buttonMode{width:auto;font:inherit}
 @media screen{
- body[data-button-mode="icon"] button[data-symbol]{font-size:0;min-width:42px;min-height:38px;padding:5px 10px}
- body[data-button-mode="icon"] button[data-symbol]::before{content:"";display:inline-block;width:20px;height:20px;vertical-align:middle;background:currentColor;mask:var(--action-icon) center/contain no-repeat}
+ /* Icon only means no words anywhere: no screen or dialog may bring them back. */
+ body[data-button-mode="icon"] button[data-symbol]{font-size:0!important;min-width:42px;min-height:38px;padding:5px 10px}
+ body[data-button-mode="icon"] button[data-symbol]::before{content:"";display:inline-block;width:20px;height:20px;margin:0!important;vertical-align:middle;background:currentColor;mask:var(--action-icon) center/contain no-repeat}
 }
 
 #rows button.delete{width:auto;min-width:2em}

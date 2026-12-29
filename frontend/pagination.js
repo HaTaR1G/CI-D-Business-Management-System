@@ -64,7 +64,10 @@ function pagedList({controls, footer, request, draw, search, filter, sort='desc'
     const controller=new AbortController();inFlight=controller;
     footer.setAttribute('aria-busy','true');
     numbers.inert=true;
-    onLoading();
+    // Most replies arrive at once: keep the current rows, and say "loading" only when the wait is noticeable.
+    let waiting=false;
+    const announce=()=>{if(!waiting&&seq===sequence&&footer.isConnected){waiting=true;onLoading()}};
+    const slow=setTimeout(announce,200);
     try{
       const params=new URLSearchParams({page,size:size.value,q:search.value.trim(),sort:order.value});
       if(filter?.value&&filter.value!=='all')params.set('filter',filter.value);
@@ -77,8 +80,9 @@ function pagedList({controls, footer, request, draw, search, filter, sort='desc'
       draw(result.items,result);
       controlsFor(result);
       return true;
-    }catch(error){if(seq===sequence&&footer.isConnected)onError(error);return false}
+    }catch(error){if(seq===sequence&&footer.isConnected){announce();onError(error)}return false}
     finally{
+      clearTimeout(slow);
       if(inFlight===controller)inFlight=null;
       if(seq===sequence){footer.removeAttribute('aria-busy');numbers.inert=false}
     }

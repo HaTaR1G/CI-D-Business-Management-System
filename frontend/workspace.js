@@ -159,7 +159,7 @@ let workspaceRequest=0;
 function exitWorkspace(){
  workspaceRequest++;
  document.body.classList.remove('workspace-view');el('workspace').hidden=true;
- el('workspace').removeAttribute('aria-busy');selectNav('editor');
+ el('workspace').removeAttribute('aria-busy');el('workspace').style.minHeight='';selectNav('editor');
 }
 el('workspaceClose').onclick=exitWorkspace;
 const originalPaint=paintNav;
@@ -200,11 +200,14 @@ paintNav=function(){
  if(focusedView)nav.querySelector(`[data-view="${CSS.escape(focusedView)}"]`)?.focus({preventScroll:true});
 };
 async function activate(button,fn){
- const request=++workspaceRequest;
+ const request=++workspaceRequest,card=el('workspace');
+ // Hold the card at its height until the next page is drawn, so it does not collapse and grow again.
+ const height=card.hidden?0:card.offsetHeight;
+ card.style.minHeight=height?height+'px':'';
  selectNav(button.dataset.view);
- el('workspace').setAttribute('aria-busy','true');
+ card.setAttribute('aria-busy','true');
  try{await fn()}catch(error){if(request===workspaceRequest)showError(error)}
- finally{if(request===workspaceRequest)el('workspace').removeAttribute('aria-busy')}
+ finally{if(request===workspaceRequest){card.removeAttribute('aria-busy');card.style.minHeight=''}}
 }
 function showError(error){el('workspaceMessage').textContent=error.message;toast(error.message,'error')}
 function input(form,title,value='',type='text'){

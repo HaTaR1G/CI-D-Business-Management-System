@@ -284,9 +284,9 @@ def review_pages(page,prefix):
         check_icons(page)
         assert page.locator(".document-action-list button[data-symbol]").evaluate_all("""(buttons,mode)=>
           buttons.length>0 && buttons.every(b=>{
-            const s=b.querySelector('span');
-            return s.innerText.trim() && parseFloat(getComputedStyle(s).fontSize)>=14 &&
-              s.offsetWidth>0 && b.scrollWidth<=b.clientWidth+1 &&
+            const s=b.querySelector('span'),size=parseFloat(getComputedStyle(s).fontSize);
+            return b.getAttribute('aria-label') && b.scrollWidth<=b.clientWidth+1 &&
+              (mode==='icon'?size===0:size>=14 && s.offsetWidth>0) &&
               (getComputedStyle(b,'::before').display!=='none')===(mode!=='text');
           })""",mode)
         if mode=="icon":capture(page,prefix+"-more-actions")
@@ -294,6 +294,17 @@ def review_pages(page,prefix):
     page.keyboard.press("Escape")
     page.locator(".document-actions-dialog").wait_for(state="detached")
     assert more.evaluate("node=>document.activeElement===node")
+    # Dialogs opened from the list must actually show; one inside the hidden editor would freeze the screen.
+    for symbol,shown in (("history","#historyEntries li button"),("follow","#relatedDialog #makeRelated")):
+        more.click()
+        option=page.locator(f".document-action-list [data-symbol={symbol}]")
+        page.locator(".document-actions-dialog").wait_for()
+        if option.count():
+            option.first.click()
+            page.locator(shown).first.wait_for()
+        page.keyboard.press("Escape")
+        page.wait_for_function("()=>!document.querySelector('dialog[open]')")
+    more.focus()
     page.emulate_media(reduced_motion="reduce")
     assert page.locator("#newDoc").evaluate("b=>parseFloat(getComputedStyle(b,'::before').transitionDuration)<=.001")
     assert more.evaluate("node=>parseFloat(getComputedStyle(node,'::before').transitionDuration)<=.001")

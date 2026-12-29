@@ -65,8 +65,6 @@
  .biz-diagram i:nth-child(even){background:#e78949}
  .biz-cut table td:nth-child(2){width:70%;overflow-wrap:anywhere}
  .biz-cut button.primary{margin-top:12px}
- body[data-button-mode=icon] :is(.biz-tools,.biz-dialog,.biz-cut,.alert-feed) button[data-symbol]:not([data-button-icon=close]){font-size:.875rem;padding:9px 13px}
- body[data-button-mode=icon] :is(.biz-tools,.biz-dialog,.biz-cut,.alert-feed) button[data-symbol]::before{margin-inline-end:6px}
  .alert-feed li:has(button){display:flex;gap:.5rem;flex-wrap:wrap;justify-content:space-between;align-items:center}
  .alert-feed li button{min-height:30px}
  @media(max-width:850px){.biz-grid,.biz-form{grid-template-columns:1fr}.biz-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.biz-panel,.biz-stats .biz-stat{padding:10px}.biz-stat b{font-size:.95rem}}

@@ -140,7 +140,7 @@ async function businessPage(tab,options={}){
  const view=showWorkspace(bizNames[nav],nav);view.classList.add('biz-page');view.dataset.tab=tab;
  const top=bizNode(view,'div','biz-tabs');
  if(nav==='materials')for(const key of ['materials','movements','vendors']){
-  const b=action(bizNames[key],()=>businessPage(key),top);b.setAttribute('aria-pressed',String(key===tab));
+  const b=action(bizNames[key],()=>businessPage(key),top,key);b.setAttribute('aria-pressed',String(key===tab));
  }
  if(options.caption){
   bizNode(top,'strong','',options.caption);
@@ -261,7 +261,7 @@ function drawBusinessRow(body,tab,columns,r,refresh){
     if(r.finance)cmd(bizNames.finance,()=>businessPage('finance',{id:r.id,caption:r.name}),'finance');
    }
    if(tab==='materials'){
-    for(const op of ['receive','issue'])cmd(bizNames[op],()=>businessForm(op,r,refresh),op==='receive'?'download':'upload');
+    for(const op of ['receive','issue'])cmd(bizNames[op],()=>businessForm(op,r,refresh),op==='receive'?'stockIn':'stockOut');
     cmd(bizNames.prices,()=>businessPage('prices',{id:r.id,caption:r.name}),'history');
     cmd(['นำเข้า BOQ','Add to BOQ'],()=>materialPlan(r),'follow');
     if(businessManager())cmd(['สั่งซื้อ','Order'],()=>orderMaterial(r),'order');
@@ -434,7 +434,7 @@ function businessForm(op,r,refresh){
  }
  const msg=bizNode(form,'p','biz-full biz-warn');msg.setAttribute('role','alert');
  const submit=bizNode(form,'button',op==='void'?'danger-action':'primary',op==='void'?bizNames.void:['บันทึก','Save']);
- submit.type='submit';
+ submit.type='submit';if(op==='void')submit.dataset.buttonIcon='undo';
  let sending=false,last,retry=null;
  const close=dialog.querySelector('header button:not([data-language])');
  const guard=e=>{
@@ -496,7 +496,7 @@ function materialPlan(r,quantity=1){
  const issue=action(bizNames.issue,()=>{
   if(!qty.reportValidity())return;
   dialog.close();businessForm('issue',{...r,suggested:qty.value},async()=>{if(el('workspaceContent').dataset.tab==='materials')await businessPage('materials')});
- },tools,'upload');
+ },tools,'stockOut');
  qty.oninput=()=>{
   const units=Math.round(Number(qty.value)*1000);
   output.replaceChildren();send.disabled=!qty.validity.valid;issue.disabled=send.disabled||units>r.balance;

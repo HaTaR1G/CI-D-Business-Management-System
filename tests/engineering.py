@@ -628,12 +628,12 @@ def check_engineering_layout(page,prefix="source"):
     check_icons(page)
     assert page.locator(".engineering-task-actions button").evaluate_all("""buttons=>buttons.length===5&&buttons.every(button=>{
         const label=button.querySelector('span');
-        return label?.textContent.trim()&&parseFloat(getComputedStyle(label).fontSize)>=13&&
-            getComputedStyle(button,'::before').display!=='none';
+        return button.getAttribute('aria-label')&&parseFloat(getComputedStyle(label).fontSize)===0&&
+            getComputedStyle(button,'::before').display!=='none'&&button.offsetWidth>=42;
     })""")
-    assert page.locator(".engineering-inputs>button[data-symbol]").evaluate("node=>parseFloat(getComputedStyle(node).fontSize)>=13")
+    assert page.locator(".engineering-inputs>button[data-symbol]").evaluate("node=>getComputedStyle(node).fontSize==='0px'")
     page.locator(".engineering-task-actions").scroll_into_view_if_needed()
-    capture(page,prefix+"-engineering-action-labels")
+    capture(page,prefix+"-engineering-action-icons")
     page.locator("[data-engineering-tab=library]").click()
     library=page.locator(".engineering-library")
     search=library.locator('input[type="search"]')

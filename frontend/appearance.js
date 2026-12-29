@@ -96,7 +96,12 @@ let loadButtonMode;
     payment:'M2 6h20v12H2z M14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M5.5 9.5h.1 M18.5 14.5h.1',
     finance:'M3 4h18v16H3z M7 16v-3 M12 16V8 M17 16v-6',
     tracking:'M4 3h12v8 M4 3v18h7 M8 7h5 M8 11h2 M22 16a5 5 0 1 1-10 0 5 5 0 0 1 10 0 M15 16l1 1 3-3',
-    saveNext:'M11 20H3V3h11l4 4v5 M7 3v5h6 M12 18h9 M18 15l3 3-3 3'
+    saveNext:'M11 20H3V3h11l4 4v5 M7 3v5h6 M12 18h9 M18 15l3 3-3 3',
+    materials:'M8 3h8v8H8z M3 13h8v8H3z M13 13h8v8h-8z',
+    movements:'M8 20V4 M4 8l4-4 4 4 M16 4v16 M12 16l4 4 4-4',
+    vendors:'M2 6h12v11H2z M14 10h4l4 4v3h-8 M8 18a2 2 0 1 1-4 0 M20 18a2 2 0 1 1-4 0',
+    stockIn:'M3 9h10v12H3z M3 13h10 M22 6h-6 M19 3l-3 3 3 3',
+    stockOut:'M3 9h10v12H3z M3 13h10 M15 6h6 M18 3l3 3-3 3'
   };
   const icons={logout:'exit',newDoc:'file',manageBackup:'database',library:'books',print:'grid',preview:'eye',storeDoc:'save',
     closeHistory:'close',closeRelated:'close',makeRelated:'follow',exportBackup:'download',restoreBackup:'upload',

@@ -72,10 +72,9 @@ body :is(#results,#workspaceContent,.customer-dialog,#rows) .compact-actions but
 .document-actions-dialog>.section-head{padding-bottom:10px;flex-wrap:nowrap}
 .document-actions-dialog>p{margin-bottom:12px;color:var(--muted);overflow-wrap:anywhere}
 .document-action-list{display:grid;gap:6px}
-body[data-button-mode=icon] #historyEntries button[data-symbol]{
- font-size:.9rem;text-align:start;overflow-wrap:anywhere;white-space:normal
-}
-body[data-button-mode=icon] #historyEntries button[data-symbol]::before{margin-inline-end:7px}
+#historyEntries li{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#historyEntries li span{min-width:0;overflow-wrap:anywhere}
+#historyEntries li button{flex:none}
 button[data-symbol=panel][aria-expanded=false]::before{rotate:180deg}
 .document-actions-dialog .document-action-list>button[data-symbol]{
  display:flex;align-items:center;gap:10px;min-height:40px;padding:8px 12px;
@@ -84,6 +83,10 @@ button[data-symbol=panel][aria-expanded=false]::before{rotate:180deg}
 .document-actions-dialog .document-action-list>button[data-symbol]::before{flex:none;margin:0}
 body[data-button-mode=text] .document-actions-dialog button[data-symbol]::before{display:none}
 .document-actions-dialog button[data-symbol]{width:100%;text-align:start;font-size:14px}
+body[data-button-mode=icon] .document-actions-dialog .document-action-list{display:flex;flex-wrap:wrap}
+body[data-button-mode=icon] .document-actions-dialog .document-action-list>button[data-symbol]{
+ justify-content:center;width:52px;min-height:46px;padding:8px
+}
 .document-actions-dialog .section-head button[data-symbol]{width:auto}
 .document-actions-dialog button[data-symbol]::before{
  content:"";display:inline-block;width:17px;height:17px;margin-inline-end:7px;
@@ -195,10 +198,6 @@ body #workspaceContent .compact-actions button.reactivate-action{color:var(--suc
 }
 .engineering-tabs{display:flex;gap:.45rem;flex-wrap:wrap;margin:.5rem 0 1rem;padding:.4rem;background:var(--subtle);border:1px solid var(--edge);border-radius:var(--radius)}
 .engineering-tabs button{border-color:transparent;background:transparent}
-body[data-button-mode=icon] .engineering-tabs button[data-symbol]{font-size:14px}
-body[data-button-mode=icon] .engineering-tabs button[data-symbol]::before{
- margin-inline-end:6px;width:17px;height:17px
-}
 .engineering-tabs [aria-pressed=true],.engineering-drawing-tools [aria-pressed=true]{
  border-color:var(--accent);color:var(--accent);background:var(--accent-soft);font-weight:700
 }
@@ -239,10 +238,7 @@ body[data-button-mode=icon] .engineering-drawing-tools .engineering-tool-group s
  grid-template-columns:repeat(auto-fit,minmax(76px,1fr));margin-top:10px;padding-top:10px;border-top:1px solid var(--edge);
 }
 :is(.engineering-task-actions button,.engineering-inputs>button){display:flex;align-items:center;text-align:start;min-width:0;line-height:1.4}
-body[data-button-mode=icon] :is(.engineering-task-actions,.engineering-inputs,.engineering-nesting)>button[data-symbol]{font-size:.875rem}
 :is(.engineering-task-actions,.engineering-inputs,.engineering-nesting)>button[data-symbol]::before{flex:none;margin-inline-end:.55rem}
-body[data-button-mode=icon] .engineering-file-actions button[data-symbol]{font-size:13px}
-body[data-button-mode=icon] .engineering-file-actions button[data-symbol]::before{margin-inline-end:4px;width:15px;height:15px}
 .engineering-inputs,.engineering-fields{display:grid;gap:.55rem}
 .engineering-fields textarea{min-height:4.5rem}
 .engineering-fields :is([name=pcd],[name=holeSpacing])[readonly]{background:var(--subtle);color:var(--muted)}
@@ -480,8 +476,6 @@ body[data-button-mode=icon] .engineering-drawing .engineering-drawing-tools{grid
  .recovery-actions label{flex:1 1 280px;min-width:0}
  .recovery-actions input{width:100%;min-width:0;display:block;margin-top:5px}
  .health-panel button,.alert-dialog button{white-space:normal;max-width:100%;overflow-wrap:anywhere}
- body[data-button-mode=icon] :is(.health-panel,.alert-dialog .customer-dialog-content) button[data-symbol]{font-size:.875rem;padding:9px 14px}
- body[data-button-mode=icon] :is(.health-panel,.alert-dialog .customer-dialog-content) button[data-symbol]::before{margin-inline-end:7px;width:17px;height:17px}
  @container (max-width:850px){
   .health-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
   .health-columns{grid-template-columns:minmax(0,1fr)}
@@ -499,4 +493,11 @@ body[data-button-mode=icon] .engineering-drawing .engineering-drawing-tools{grid
   #notifications:not([data-count=""])::after{animation:notification-in .16s ease-out}
   .alert-feed li{animation:enterView .16s ease-out}
  }
+}
+/* Icon-only tabs and design commands sit side by side instead of filling word-sized cells. */
+@media screen{
+ body[data-button-mode=icon] .engineering-tabs{display:flex;flex-wrap:wrap}
+ body[data-button-mode=icon] .engineering-tabs button{min-width:52px}
+ body[data-button-mode=icon] .engineering-results .engineering-task-actions{display:flex;flex-wrap:wrap}
+ body[data-button-mode=icon] .engineering-task-actions button{min-width:52px}
 }

@@ -368,16 +368,16 @@ async function showHistory(entry){
       missing.textContent=wording('เอกสารต้นทางไม่พร้อมเปิด · ','Source document unavailable · ')+'#'+id;
       list.append(missing);break;
     }
-    const row=document.createElement('li'),open=document.createElement('button');
-    open.type='button';open.dataset.buttonIcon='record';
-    open.textContent=[record.quoteNo||'#'+id,wording(...formNames[record.docType||'quotation']),record.date].filter(Boolean).join(' · ');
+    const row=document.createElement('li'),label=document.createElement('span'),open=document.createElement('button');
+    label.textContent=[record.quoteNo||'#'+id,wording(...formNames[record.docType||'quotation']),record.date].filter(Boolean).join(' · ');
+    open.type='button';open.dataset.buttonIcon='record';localize(open,['เปิดฉบับนี้','Open this version']);
     const archiveId=id;
     open.onclick=()=>{
       if(!confirm(t('เปิดเอกสารนี้แทนฉบับร่างบนหน้าจอ?')))return;
       loadArchiveDocument(record,archiveEntries.find(item=>String(item.id)===archiveId)||{id:archiveId});
       el('historyDialog').close();closeArchive();
     };
-    row.append(open);list.append(row);id=record.archiveId||record.sourceId;
+    row.append(label,open);list.append(row);id=record.archiveId||record.sourceId;
   }
   el('historyDialog').showModal();
 }
